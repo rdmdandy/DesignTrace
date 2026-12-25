@@ -20,7 +20,7 @@ Checkout / Payment / Card form   [Focus]
 - **Nothing passes through us.** No DesignTrace server, no shared app, no analytics.
 - **Open source**, MIT licence. Not affiliated with Figma.
 
-> Status: v0.3.1, an early release. The logic is covered by 56 automated tests,
+> Status: v0.3.2, an early release. The logic is covered by 57 automated tests,
 > including stress runs, syncs cut short at every possible point, and simulated
 > Google and Figma services, and the Mac
 > app is built and opened on a real Mac by GitHub on every change. If something
@@ -321,7 +321,7 @@ The whole product is one pure function, `fhPlanSync`, in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```bash
-node --test            # 56 tests, about 10 seconds, no network
+node --test            # 57 tests, about 10 seconds, no network
 node scripts/build.js  # rebuild google-sheet/Code.gs after changing core or glue
 ```
 

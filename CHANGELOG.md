@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 - 2026-12-25
 
 - **On / Off switch and a Quit button** at the top of the screen (and in the
   Mac menu). Off sends nothing to Figma or Google and stays off until turned

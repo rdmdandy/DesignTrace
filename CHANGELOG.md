@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.1 - 2026-12-25
+
+- **Safer when a sync is cut short.** The Log is now written first and the
+  stored copy of the comments (Raw) last, Raw rows are updated in place instead
+  of the whole tab being rewritten, and no tab is ever cleared before its new
+  content is written. A sync stopped at any point is finished by the next one
+  with nothing lost and nothing logged twice. New tests stop a sync after
+  every single write.
+- A big file with a few changes now writes a few rows instead of the whole Raw tab.
+- Two optional columns at the far right of the Inbox, **Area** and **Action**,
+  with pick lists, for slicing a long project. Sheets made with an earlier
+  version do not get them; make a new sheet, or add the two headers yourself.
+- Filter buttons on the Inbox and Timeline header rows (app route).
+- Wording: a comment Figma no longer lists is "No longer in Figma" (Figma
+  does not say it was deleted); "No AI tokens" instead of "no tokens".
+- README: "When a project runs for months" and "Disconnect or remove".
+
 ## 0.3.0 - 2026-12-25
 
 - **The app.** One screen for everything: the four set-up steps, then a list of

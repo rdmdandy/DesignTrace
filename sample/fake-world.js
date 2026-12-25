@@ -15,7 +15,7 @@ const colNum = (s) => s.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 
 
 /** A pretend Google: token endpoint plus the part of the Sheets API the bot uses. */
 function fakeWorld() {
-  const w = { books: {}, calls: [], figma: scenario.syncs[0].figma, figmaFail: 0, googleFail: 0, tokenFail: null, nextId: 1, codes: {} };
+  const w = { books: {}, calls: [], formats: [], figma: scenario.syncs[0].figma, figmaFail: 0, googleFail: 0, tokenFail: null, nextId: 1, codes: {} };
   const json = (status, body) => ({ status, json: async () => body, headers: { get: () => null } });
   const parseRange = (r) => {
     const m = /^(.+)!([A-Z]+)(\d+):([A-Z]+)(\d*)$/.exec(r);
@@ -72,6 +72,7 @@ function fakeWorld() {
     if (!book) return json(404, { error: { message: 'Requested entity was not found.' } });
     if (!m[2]) return json(200, meta(book));
     if (m[2] === 'batchUpdate' && body.requests) {
+      body.requests.forEach((r) => w.formats.push(Object.keys(r)[0] + (r.setBasicFilter ? ':' + r.setBasicFilter.filter.range.sheetId : '')));
       const replies = body.requests.map((r) => {
         if (r.addSheet) {
           const p = r.addSheet.properties;

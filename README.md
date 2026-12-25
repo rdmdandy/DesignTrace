@@ -14,14 +14,15 @@ Checkout / Payment / Card form   [Focus]
   v3  2026-03-04 17:00  Version   v1 layout on mobile, v2 on desktop  ← because of Ben
 ```
 
-- **No AI needed.** It uses Figma's normal REST API. No LLM, no tokens, no cost.
+- **No AI needed.** It uses Figma's normal REST API. No LLM subscription, no AI tokens, no cost. The only key it needs is a free Figma access token.
 - **Nothing to install for reviewers.** They keep commenting in Figma as usual.
 - **A small Mac app** that sits in the menu bar, or plain Node on Mac / Windows / Linux, or one script inside a Google Sheet. No dependencies.
 - **Nothing passes through us.** No DesignTrace server, no shared app, no analytics.
 - **Open source**, MIT licence. Not affiliated with Figma.
 
-> Status: v0.3.0, an early release. The logic is covered by 47 automated tests,
-> including stress runs and simulated Google and Figma services, and the Mac
+> Status: v0.3.1, an early release. The logic is covered by 56 automated tests,
+> including stress runs, syncs cut short at every possible point, and simulated
+> Google and Figma services, and the Mac
 > app is built and opened on a real Mac by GitHub on every change. If something
 > behaves differently with your real accounts, please open an issue.
 
@@ -163,7 +164,7 @@ There are six tabs. You type in the yellow columns; DesignTrace owns the rest.
 
 | Tab | What it is |
 |---|---|
-| **Inbox** | One row per comment thread: who, when, status, replies, who agreed, link. You fill in **Function**, **About version**, **Led to version** and **Decision / note**. |
+| **Inbox** | One row per comment thread: who, when, status, replies, who agreed, link. You fill in **Function**, **About version**, **Led to version** and **Decision / note**, and if you like the two labels at the far right, **Area** and **Action**. |
 | **Functions** | Your feature tree. Paths such as `Checkout / Payment / Card form`, each marked Focus or Side. Created for you when you type a new path in the Inbox. |
 | **Versions** | One row per version of a function: date and what changed. Created for you when you type a version in the Inbox. |
 | **Timeline** | Built for you. This is what you present from. |
@@ -198,7 +199,31 @@ A typical day:
   better" is shown at its real time, marked *about v1*.
 - **Agreement** costs reviewers nothing: a 👍 or ✅ reaction on the comment, or
   a reply starting with "Agreed", "+1", "LGTM" or "Approved", is recorded
-  under **Agreed by**.
+  under **Agreed by**. Read it as a signal that someone agreed, not as a
+  formal sign-off.
+
+### When a project runs for months
+
+After two to six months the Inbox holds hundreds of threads. Nothing needs
+tidying or archiving; you narrow the view instead:
+
+- **Filter buttons** sit on the header row of the Inbox and the Timeline
+  (the app turns them on; in a sheet you made yourself use **Data > Create a
+  filter**). Pick one function, or status "Open", or one week. Sorting and
+  filtering are always safe: rows are found by Thread ID.
+- **Group by week** instead of by day (Settings in the app, or **DesignTrace >
+  Grouping** in the sheet), so the Bucket column reads `2026-W10`.
+- **Area** and **Action**, the two optional columns at the far right of the
+  Inbox, let you slice by kind of feedback. Area: UI, UX, Product, Business,
+  Engineering. Action: Direct patch, Question, Proposed solution, Decision
+  required, Follow-up, No action. Filter Action to "Decision required" and you
+  have the list of open decisions for the next meeting. Type your own words if
+  these do not fit.
+- The **Functions** tab is the overview: threads, open threads and last
+  activity per function. A function that is finished gets a **Removed** date
+  and drops out of its parent's current contents.
+- The **Timeline** is already grouped by function, so presenting one feature
+  after five review rounds is one filter click.
 
 ## What it catches, and what it cannot
 
@@ -207,7 +232,8 @@ A typical day:
 | New comment or reply | Added. One row per thread, never duplicated. |
 | Thread resolved or reopened | Status changes; both are written to the Log. |
 | Comment edited | The new text is shown; the old text is kept in the Log. |
-| Comment deleted in Figma | Kept, marked "Deleted in Figma". |
+| Comment deleted in Figma | Kept, marked "No longer in Figma". (Figma only stops listing it; it does not say why.) |
+| A sync is cut short (sleep, network, time limit) | Nothing is lost and nothing is logged twice. The Log is written first and the stored copy of the comments last, so the next sync simply finishes the job. |
 | Your computer is off / you are offline | Route B keeps running on Google's servers. Routes A and C catch up on the next run, because Figma still has the comments. |
 | Figma is down, the token expired, a rate limit | The record is left untouched, the problem is shown, the next sync retries. |
 | You sort or filter the sheet | Safe. Rows are found by Thread ID. |
@@ -251,6 +277,21 @@ Limits you should know:
 
 See [SECURITY.md](SECURITY.md).
 
+## Disconnect or remove
+
+- **The app:** "remove" next to a file stops recording it and keeps the sheet.
+  "sign in again" and "change token" under Settings replace your Google
+  sign-in or Figma token. To remove everything, quit the app and delete the
+  folder `~/.designtrace`; on a Mac also untick "Start at login" first and
+  drag the app to the Bin.
+- **Google's side:** remove the app's access at
+  [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+- **Figma's side:** delete the token under Settings > Security.
+- **Route B:** **DesignTrace > Disconnect** in the sheet deletes the stored
+  token and stops the timer.
+
+Your sheets are yours and are never deleted by DesignTrace.
+
 ## Why not Figma's MCP server?
 
 MCP is how AI agents talk to Figma, so every sync through it would spend LLM
@@ -262,6 +303,7 @@ summary on top of the recorded history is a possible later addition.
 
 - A Windows app like the Mac one (tray icon, start at login).
 - A signed and notarised Mac app, so macOS opens it without the extra confirmation.
+- Area and Action shown in the Timeline, and filled in by AI if you want (off by default).
 - Optional AI summaries, off by default.
 - A public template sheet, so set-up is "make a copy".
 
@@ -272,7 +314,7 @@ The whole product is one pure function, `fhPlanSync`, in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```bash
-node --test            # 47 tests, about 10 seconds, no network
+node --test            # 56 tests, about 10 seconds, no network
 node scripts/build.js  # rebuild google-sheet/Code.gs after changing core or glue
 ```
 

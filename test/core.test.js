@@ -80,7 +80,7 @@ test('a new comment on a frame you already filed is pre-filled', () => {
 
 test('a comment deleted in Figma is kept and flagged, never removed', () => {
   const { wb } = playScenario(3);
-  assert.equal(inboxRow(wb, '1003')[9], 'Deleted in Figma');
+  assert.equal(inboxRow(wb, '1003')[9], 'No longer in Figma');
   assert.equal(wb.tabs.Raw.find((r) => r[0] === '1003')[10], 'missing');
   assert.equal(logOf(wb, 'No longer in Figma').length, 1);
   const s = scenario.syncs[1];
@@ -197,4 +197,20 @@ test('the Apps Script file is in step with the source', () => {
   const { build } = require('../scripts/build.js');
   const dist = fs.readFileSync(path.join(__dirname, '..', 'google-sheet', 'Code.gs'), 'utf8').replace(/\r\n/g, '\n');
   assert.equal(dist, build(), 'run: node scripts/build.js');
+});
+
+test('optional labels: Area and Action are the person\'s columns, offered as lists, never written by the bot', () => {
+  const inbox = core.FH_SCHEMA.find((s) => s.name === 'Inbox');
+  assert.deepEqual(inbox.headers.slice(18), ['Area', 'Action']);
+  assert.deepEqual(inbox.userCols, [5, 6, 7, 8, 18, 19]);
+  assert.ok(inbox.lists[18].includes('UX') && inbox.lists[19].includes('Decision required'));
+  assert.equal(inbox.headers.indexOf('Link'), 17, 'the columns before them did not move');
+
+  const { wb } = playScenario(1);
+  assert.ok(wb.tabs.Inbox.every((r) => r.length === 20 && r[18] === '' && r[19] === ''));
+  inboxRow(wb, '1001')[18] = 'UX';
+  inboxRow(wb, '1001')[19] = 'My own label';
+  const plan = sync(wb, scenario.syncs[1].figma, scenario.syncs[1].now);
+  assert.ok(plan.ops.filter((o) => o.tab === 'Inbox' && o.op === 'set').every((o) => o.col + o.values[0].length - 1 <= 18), 'writes stop before the label columns');
+  assert.deepEqual(inboxRow(wb, '1001').slice(18), ['UX', 'My own label']);
 });

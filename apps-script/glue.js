@@ -278,10 +278,10 @@ function fhEnsureTabs_(ss) {
           .requireValueInRange(ss.getSheetByName('Functions').getRange('A2:A'), true)
           .setAllowInvalid(true).build());
     }
-    if (spec.name === 'Functions') {
-      sheet.getRange(2, 2, sheet.getMaxRows() - 1, 1).setDataValidation(
-        SpreadsheetApp.newDataValidation().requireValueInList(['Focus', 'Side'], true).setAllowInvalid(true).build());
-    }
+    Object.keys(spec.lists || {}).forEach(function (c) {
+      sheet.getRange(2, Number(c) + 1, sheet.getMaxRows() - 1, 1).setDataValidation(
+        SpreadsheetApp.newDataValidation().requireValueInList(spec.lists[c], true).setAllowInvalid(true).build());
+    });
     if (spec.name === 'Raw' || spec.name === 'Log') {
       sheet.getRange(1, 1).setNote('Written by DesignTrace. Please do not edit this tab.');
     }
@@ -339,9 +339,11 @@ function fhApply_(ss, ops) {
       fhWrite_(sheet, spec, start, 1, op.rows);
       appendAt[op.tab] = start + op.rows.length;
     } else if (op.op === 'replace') {
+      /* new rows first, then clear only what is left over below them */
       var last = sheet.getLastRow();
-      if (last > 1) sheet.getRange(2, 1, last - 1, spec.headers.length).clearContent();
       fhWrite_(sheet, spec, 2, 1, op.rows);
+      var keep = op.rows.length + 1;
+      if (last > keep) sheet.getRange(keep + 1, 1, last - keep, spec.headers.length).clearContent();
     }
   });
 }

@@ -169,7 +169,7 @@ test('fuzz: 300 random rounds of people and Figma changing things at once', () =
       assert.deepEqual(again.ops, [], `seed ${seed} round ${round}: second pass still wanted to write`);
     }
     const liveRoots = live.filter((c) => !c.parent_id).length;
-    const openOrResolved = wb.tabs.Inbox.filter((r) => r[0] && r[9] !== 'Deleted in Figma').length;
+    const openOrResolved = wb.tabs.Inbox.filter((r) => r[0] && r[9] !== 'No longer in Figma').length;
     assert.equal(openOrResolved, liveRoots, `seed ${seed}: live threads and sheet disagree`);
   }
 });

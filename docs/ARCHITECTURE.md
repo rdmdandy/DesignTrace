@@ -98,13 +98,28 @@ Consequences:
 1. **Diff** Raw against Figma: new comment, reply, edited, resolved, reopened,
    reaction added or removed, no longer in Figma, back in Figma. A comment that
    disappears is marked `missing` and kept.
-2. **Log**: append the events.
+2. **Log**: append the events. This is the first write of every sync.
 3. **Inbox**: find each thread's row by Thread ID (so sorting is safe), update
    bot cells that differ, append rows for new threads. A new thread on a frame
    whose earlier threads were filed gets that function pre-filled.
 4. **Versions**: create rows for versions mentioned in the Inbox.
 5. **Functions**: create rows for paths mentioned anywhere, plus their parents.
 6. **Timeline**: rebuild; write only if it differs.
+7. **Raw**: last. A changed comment rewrites its own row; a new one is added
+   at the end. Rows never move.
+
+### If a sync is cut short
+
+Writes are not one transaction in any adapter, so the order is the safety:
+Log first, Raw last. Raw is the only place the previous state of a comment
+lives. As long as Raw is untouched, the next sync sees the same differences
+again and redoes them; everything in between (Inbox, Versions, Functions,
+Timeline) is derived and is written the same way a second time. Events that
+were already logged for a comment in its latest batch are recognised and not
+logged twice. An adapter must apply ops in the order given, and must never
+clear a tab before writing its new rows (`replace` writes first, then clears
+what is left over below). `test/interrupted.test.js` stops a sync after every
+single write and checks the result against an undisturbed run.
 
 If Figma could not be reached, `figma` is `null`: steps 1 and 2 are skipped
 (so nothing is wrongly marked deleted) and steps 3 to 6 still apply the

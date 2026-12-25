@@ -18,7 +18,7 @@
  * top-level name starts with fh/FH, no optional chaining.
  */
 
-var FH_VERSION = '0.3.0';
+var FH_VERSION = '0.3.1';
 
 /* Column layout of every tab. Positions are fixed: do not reorder. */
 var FH_SCHEMA = [
@@ -27,11 +27,17 @@ var FH_SCHEMA = [
     headers: ['Thread ID', 'Bucket', 'Created', 'Author', 'Comment',
       'Function', 'About version', 'Led to version', 'Decision / note',
       'Figma status', 'Replies', 'Latest reply', 'Agreed by', 'Frame',
-      'Figma version (inferred)', 'Last activity', 'Latest change', 'Link'],
-    userCols: [5, 6, 7, 8],
+      'Figma version (inferred)', 'Last activity', 'Latest change', 'Link',
+      'Area', 'Action'],
+    userCols: [5, 6, 7, 8, 18, 19],
     autoCols: [],
     wide: [4, 8, 11],
-    hideCols: []
+    hideCols: [],
+    /* optional labels for slicing a long project; type anything else if these do not fit */
+    lists: {
+      18: ['UI', 'UX', 'Product', 'Business', 'Engineering'],
+      19: ['Direct patch', 'Question', 'Proposed solution', 'Decision required', 'Follow-up', 'No action']
+    }
   },
   {
     name: 'Functions',
@@ -40,7 +46,8 @@ var FH_SCHEMA = [
     userCols: [0, 1, 2, 3, 4],
     autoCols: [2, 3],
     wide: [0, 4],
-    hideCols: []
+    hideCols: [],
+    lists: { 1: ['Focus', 'Side'] }
   },
   {
     name: 'Versions',
@@ -416,9 +423,9 @@ function fhBuildThreads(raw, S) {
     });
     if (root.resolved && root.resolved > last) last = root.resolved;
     var lastReply = liveReplies[liveReplies.length - 1];
-    var status = root.state === 'missing' ? 'Deleted in Figma'
+    var status = root.state === 'missing' ? 'No longer in Figma'
       : root.resolved ? 'Resolved ' + fhLocal(root.resolved, S) : 'Open';
-    var change = root.state === 'missing' ? 'Deleted in Figma'
+    var change = root.state === 'missing' ? 'No longer in Figma'
       : root.resolved && root.resolved >= last ? 'Resolved'
         : lastReply ? 'Reply by ' + lastReply.author : 'New comment';
     return {
@@ -462,9 +469,15 @@ function fhSameTable(a, b) {
   return true;
 }
 
+/** What makes two Log rows "the same event". Only "Resolved" carries a real time from Figma. */
+function fhLogKey(row) {
+  var type = fhStr(row[3]);
+  return [type, fhStr(row[6]), fhStr(row[7]), fhStr(row[8]), type === 'Resolved' ? fhStr(row[2]) : ''].join('\u0001');
+}
+
 function fhSummary(events) {
   var names = [['New comment', 'new comment'], ['Reply', 'new reply'], ['Resolved', 'resolved'],
-    ['Reopened', 'reopened'], ['Edited', 'edited'], ['No longer in Figma', 'deleted in Figma']];
+    ['Reopened', 'reopened'], ['Edited', 'edited'], ['No longer in Figma', 'no longer in Figma']];
   var parts = [];
   names.forEach(function (n) {
     var c = events.filter(function (e) { return e.type === n[0]; }).length;
@@ -485,11 +498,16 @@ function fhPlanSync(input) {
   var ops = [];
 
   /* 1. Raw snapshot and change events */
-  var prev = {};
+  var prev = {}, rawRowOf = {}, rawTidy = true, rawCount = 0;
   var rawRows = tabs.Raw || [];
-  rawRows.forEach(function (row) {
+  rawRows.forEach(function (row, i) {
     var r = fhRowToRaw(row);
-    if (r.id) prev[r.id] = r;
+    if (!r.id) return;
+    /* a copied row or a gap: the whole tab is rewritten once to repair it */
+    if (prev[r.id] || i !== rawCount) rawTidy = false;
+    rawCount++;
+    prev[r.id] = r;
+    rawRowOf[r.id] = i + 2;
   });
   var firstSync = Object.keys(prev).length === 0;
   var raw, events = [];
@@ -501,6 +519,7 @@ function fhPlanSync(input) {
     raw = Object.keys(prev).map(function (id) { return prev[id]; });
   }
 
+  var rawOps = [];
   var threads = fhBuildThreads(raw, S);
   var threadById = {};
   threads.forEach(function (t) { threadById[t.id] = t; });
@@ -514,31 +533,57 @@ function fhPlanSync(input) {
       if (a.threadId !== b.threadId) return a.threadId < b.threadId ? -1 : 1;
       return a.created < b.created ? -1 : a.created > b.created ? 1 : 0;
     });
-    var newRaw = raw.map(fhRawToRow);
-    if (!fhSameTable(newRaw, rawRows.filter(function (r) { return fhStr(r[0]).trim(); }))) {
-      ops.push({ op: 'replace', tab: 'Raw', rows: newRaw });
+    /* Raw is updated in place: a changed comment rewrites its own row, a new one is
+       added at the end. Rows never move, so a half-finished write cannot lose one. */
+    if (!rawTidy) {
+      rawOps.push({ op: 'replace', tab: 'Raw', rows: raw.map(fhRawToRow) });
+    } else {
+      var rawChanged = [], rawNew = [];
+      raw.forEach(function (r) {
+        var row = fhRawToRow(r), at = rawRowOf[r.id];
+        if (!at) rawNew.push(row);
+        else if (!fhSame(row, rawRows[at - 2])) rawChanged.push({ at: at, row: row });
+      });
+      rawChanged.sort(function (a, b) { return a.at - b.at; });
+      rawChanged.forEach(function (c) {
+        var last = rawOps[rawOps.length - 1];
+        if (last && last.row + last.values.length === c.at) last.values.push(c.row);
+        else rawOps.push({ op: 'set', tab: 'Raw', row: c.at, col: 1, values: [c.row] });
+      });
+      if (rawNew.length) rawOps.push({ op: 'append', tab: 'Raw', rows: rawNew });
     }
   }
 
-  /* 2. Log (append only) */
+  /* 2. Log (append only). Written first and Raw last (see the end): if a sync is cut
+     short, Raw still holds the old state, the next sync sees the same changes again,
+     and what was already logged for a comment in its latest batch is not logged twice. */
   if (events.length) {
-    var seq = 0;
+    var seq = 0, logged = {};
     (tabs.Log || []).forEach(function (row) {
       var n = parseInt(fhStr(row[0]), 10);
       if (n > seq) seq = n;
+      var id = fhStr(row[5]).trim(), at = fhStr(row[1]);
+      if (!logged[id] || logged[id].at !== at) logged[id] = { at: at, keys: {} };
+      logged[id].keys[fhLogKey(row)] = true;
     });
     var seenAt = fhLocal(now, S);
     var logRows = [];
+    var logAdd = function (row) {
+      var had = logged[row[5]];
+      if (had && had.keys[fhLogKey(row)]) return;
+      row[0] = String(++seq);
+      logRows.push(row);
+    };
     if (firstSync) {
-      logRows.push([String(++seq), seenAt, '', 'First import', '', '', '',
+      logAdd(['', seenAt, '', 'First import', '', '', '',
         raw.length + ' comments in ' + threads.length + ' threads. Earlier edits and ' +
         'deletions were not seen and cannot be recovered.', '']);
     }
     events.forEach(function (e) {
-      logRows.push([String(++seq), seenAt, e.when ? fhLocal(e.when, S) : '', e.type,
+      logAdd(['', seenAt, e.when ? fhLocal(e.when, S) : '', e.type,
         e.threadId, e.commentId, e.who, fhCut(e.detail, 2000), fhCut(e.before, 2000)]);
     });
-    ops.push({ op: 'append', tab: 'Log', rows: logRows });
+    if (logRows.length) ops.push({ op: 'append', tab: 'Log', rows: logRows });
   }
 
   /* 3. Inbox: one row per thread. The bot never touches the user columns of an existing row. */
@@ -586,7 +631,7 @@ function fhPlanSync(input) {
         if (votes[fn] > top) { top = votes[fn]; guess = fn; }
       });
       links[t.id] = { fn: guess, about: '', ledTo: '', note: '' };
-      newInbox.push(left.concat([guess, '', '', ''], right));
+      newInbox.push(left.concat([guess, '', '', ''], right, ['', '']));
     }
   });
   if (newInbox.length) ops.push({ op: 'append', tab: 'Inbox', rows: newInbox });
@@ -732,6 +777,10 @@ function fhPlanSync(input) {
     ops.push({ op: 'replace', tab: 'Timeline', rows: timeline });
   }
 
+  /* 7. Raw goes last. Everything above can be rebuilt from Raw plus Figma, so an
+     interruption anywhere before this point costs nothing. */
+  rawOps.forEach(function (o) { ops.push(o); });
+
   return {
     ops: ops, events: events, firstSync: firstSync, summary: fhSummary(events),
     counts: { threads: threads.length, open: threads.filter(function (t) { return t.open; }).length }
@@ -793,7 +842,7 @@ function fhBuildTimeline(functions, versionsOf, threadsOf, links, S) {
         t.status, l.about, l.ledTo, t.agreed.join(', '), link]);
       t.replies.forEach(function (r) {
         add(fhLocal(r.created, S), 4, [null, 'Reply', r.author, '↳ ' + r.message.slice(0, 5000),
-          r.state === 'missing' ? 'Deleted in Figma' : '', '', '', '', '']);
+          r.state === 'missing' ? 'No longer in Figma' : '', '', '', '', '']);
       });
       if (l.note) {
         add(fhLocal(t.root.resolved || t.lastActivity, S), 5,

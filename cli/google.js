@@ -116,7 +116,9 @@ function formatRequests(spec, sheetId) {
   });
   const pick = (col, condition) => ({ setDataValidation: { range: range(1, undefined, col, col + 1), rule: { condition, strict: false, showCustomUi: true } } });
   if (spec.name === 'Inbox') out.push(pick(5, { type: 'ONE_OF_RANGE', values: [{ userEnteredValue: '=Functions!A2:A' }] }));
-  if (spec.name === 'Functions') out.push(pick(1, { type: 'ONE_OF_LIST', values: [{ userEnteredValue: 'Focus' }, { userEnteredValue: 'Side' }] }));
+  Object.keys(spec.lists || {}).forEach((c) => out.push(pick(+c, { type: 'ONE_OF_LIST', values: spec.lists[c].map((v) => ({ userEnteredValue: v })) })));
+  /* filter buttons on the header row: after months of comments, pick one function, one week or "Open" in two clicks */
+  if (spec.name === 'Inbox' || spec.name === 'Timeline') out.push({ setBasicFilter: { filter: { range: range(0, undefined, 0, width) } } });
   return out;
 }
 
@@ -228,8 +230,9 @@ class SheetBook {
         put(op.tab, this.rows[op.tab] + 2, 1, op.rows);
         this.rows[op.tab] += op.rows.length;
       } else if (op.op === 'replace') {
-        clears.push(`${op.tab}!A2:${colLetter(width)}`);
+        /* new rows first, then clear only what is left over below them: never an empty tab in between */
         put(op.tab, 2, 1, op.rows);
+        if (this.rows[op.tab] > op.rows.length) clears.push(`${op.tab}!A${op.rows.length + 2}:${colLetter(width)}`);
         this.rows[op.tab] = op.rows.length;
       }
     });
@@ -239,11 +242,12 @@ class SheetBook {
       return { appendDimension: { sheetId: this.meta[tab].sheetId, dimension: 'ROWS', length } };
     });
     if (grow.length) await this.call('POST', '/' + this.id + ':batchUpdate', { requests: grow });
-    if (clears.length) await this.call('POST', '/' + this.id + '/values:batchClear', { ranges: clears });
-    /* RAW: text is stored exactly as given, so a comment can never become a formula */
+    /* RAW: text is stored exactly as given, so a comment can never become a formula.
+       Written in the order the core gave: Log first, Raw last. */
     for (let i = 0; i < data.length; i += 20) {
       await this.call('POST', '/' + this.id + '/values:batchUpdate', { valueInputOption: 'RAW', data: data.slice(i, i + 20) });
     }
+    if (clears.length) await this.call('POST', '/' + this.id + '/values:batchClear', { ranges: clears });
   }
 }
 

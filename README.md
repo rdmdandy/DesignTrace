@@ -62,6 +62,8 @@ macOS asks you to confirm: right-click DesignTrace in Applications and choose
 **Open**, or open it once and then allow it under **System Settings > Privacy &
 Security > Open Anyway**. See [packaging/mac/README.md](packaging/mac/README.md).
 
+![The DesignTrace Mac app: a window with the four set-up steps, and its icon in the menu bar](docs/images/mac-app.png)
+
 **On Windows or Linux, or without the app:** install [Node.js](https://nodejs.org)
 20 or newer, download this repo, and run:
 

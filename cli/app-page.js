@@ -67,7 +67,7 @@ Nothing you type here leaves this computer, except to Google and Figma.</p>
 
 <section id="s3"><h2><span class="n">3</span>Connect Figma</h2>
   <div class="body">
-    <p class="hint">In Figma: <b>Settings &gt; Security &gt; Personal access tokens &gt; Generate new token</b>. Tick <b>File comments: Read</b>. Optional: <b>File versions: Read</b> and <b>File content: Read</b>. DesignTrace only reads; it never changes your Figma file.</p>
+    <p class="hint"><a href="https://www.figma.com/files" target="_blank" rel="noopener">Open Figma</a>, click your name (top left), then <b>Settings &gt; Security &gt; Personal access tokens &gt; Generate new token</b>. Tick <b>File comments: Read</b>. Optional: <b>File versions: Read</b> and <b>File content: Read</b>. DesignTrace only reads; it never changes your Figma file.</p>
     <input id="token" type="password" autocomplete="off" placeholder="figd_…">
     <button onclick="saveToken(this)">Check and save</button>
   </div><p class="msg" id="m3"></p></section>

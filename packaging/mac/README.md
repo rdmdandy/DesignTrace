@@ -29,6 +29,8 @@ else to install.
   quits.
 - **While the app is open it records.** Closing the window keeps it working in
   the background.
+- **Turn off** (on the screen or in the menu) pauses recording and keeps the
+  app open; it stays off until you turn it on.
 - **Quit stops everything.** Open it again and it catches up on what Figma
   still has.
 - **Start at login** is off until you tick it (in the menu or under Settings).

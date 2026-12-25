@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **On / Off switch and a Quit button** at the top of the screen (and in the
+  Mac menu). Off sends nothing to Figma or Google and stays off until turned
+  on; Quit stops the whole app.
 - `DesignTrace.bat` and `DesignTrace.command`: double-click starters, so one
   download works on Windows and Mac (needs Node.js).
 - Mac build: the two kinds of Mac are published independently.

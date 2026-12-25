@@ -42,7 +42,8 @@ function startApp(cfg, engine, opts) {
   function syncNow() {
     if (running) return running;
     running = (async () => {
-      if (!ready()) return;
+      /* switched off by the person: nothing is read from Figma, nothing is written to a sheet */
+      if (!ready() || cfg.settings.paused) return;
       const ctx = engine.context(cfg, fetchImpl, syncState);
       for (const file of cfg.settings.files.slice()) {
         let r;
@@ -68,7 +69,7 @@ function startApp(cfg, engine, opts) {
       version: core.FH_VERSION, client: !!cfg.googleClient, google: !!cfg.credentials.googleRefreshToken,
       figma: !!cfg.figmaToken, interval: s.interval, bucket: core.fhBucketMode(s.bucket), syncing: !!running,
       files: s.files.map((f) => ({ key: f.figmaKey, name: f.name, sheetUrl: f.sheetUrl, figmaUrl: f.figmaUrl || 'https://www.figma.com/design/' + f.figmaKey, ...(status[f.figmaKey] || {}) })),
-      native, startAtLogin: autostart ? autostart.enabled() : null,
+      paused: !!s.paused, native, startAtLogin: autostart ? autostart.enabled() : null,
       error: lastError, errorStep: 'm2'
     };
   };
@@ -100,7 +101,10 @@ function startApp(cfg, engine, opts) {
       cfg.saveSettings(s);
       delete status[b.key];
     },
-    '/api/sync': async () => { await syncNow(); },
+    '/api/sync': async () => {
+      if (cfg.settings.paused) throw new Error('Recording is off. Turn it on first.');
+      await syncNow();
+    },
     '/api/settings': async (b) => {
       const s = cfg.settings;
       if (b.interval != null) {
@@ -108,19 +112,23 @@ function startApp(cfg, engine, opts) {
         s.interval = Number(b.interval);
       }
       if (b.bucket != null) s.bucket = core.fhBucketMode(b.bucket);
+      if (b.paused != null) s.paused = !!b.paused;
       if (b.startAtLogin != null) {
         if (!autostart) throw new Error('Starting at login is only offered in the Mac app for now.');
         autostart.set(!!b.startAtLogin);
       }
       cfg.saveSettings(s);
       schedule();
-      if (b.bucket != null) syncNow().catch(() => {});
+      /* switched back on, or regrouped: catch up straight away */
+      if (b.bucket != null || b.paused === false) syncNow().catch(() => {});
     },
     '/api/disconnect': async (b) => {
       if (b.what === 'google') cfg.saveCredentials({ googleRefreshToken: '' });
       if (b.what === 'figma') cfg.saveCredentials({ figmaToken: '' });
     },
-    '/api/done': async () => { setTimeout(finish, 50); }
+    '/api/done': async () => { setTimeout(finish, 50); },
+    /* Quit from the screen: the whole app stops, not only the window */
+    '/api/quit': async () => { setTimeout(() => { finish(); if (opts.onQuit) opts.onQuit(); }, 150); }
   };
 
   const server = http.createServer(async (req, res) => {

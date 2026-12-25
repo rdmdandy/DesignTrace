@@ -184,3 +184,34 @@ test('app screen: the script in the page is valid and nothing in it is filled in
   assert.ok(!/innerHTML\s*=\s*[^';]*\b(f|st|r)\./.test(scripts[0]), 'file names and messages go in as text, never as HTML');
   assert.ok(!/https?:\/\/(?!console\.cloud\.google\.com|www\.figma\.com)[a-z]/.test(html.replace(/http:\/\/127\.0\.0\.1/g, '')), 'no outside addresses except the Google console links and the Figma example');
 });
+
+test('app: off means off, on catches up, and Quit from the screen stops the whole app', async (t) => {
+  const w = fakeWorld(), cfg = freshConfig();
+  let quits = 0;
+  const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, unref: true, onQuit: () => { quits++; } });
+  t.after(() => app.close());
+  const b = browser(app.url);
+  await connect(w, b);
+  await b.post('/api/add', { link: LINK });
+  assert.equal((await b.state()).paused, false);
+
+  await b.post('/api/settings', { paused: true });
+  assert.equal((await b.state()).paused, true);
+  assert.equal(cfg.settings.paused, true, 'it stays off after a restart, until the person turns it on');
+  w.figma = scenario.syncs[1].figma;
+  w.calls.length = 0;
+  await app.syncNow();                                   /* what the timer would do */
+  assert.match((await b.post('/api/sync', {})).error, /Recording is off/);
+  assert.deepEqual(w.calls, [], 'while off: not one request to Figma or Google');
+  assert.equal((await b.state()).files[0].threads, 4);
+
+  await b.post('/api/settings', { paused: false });
+  await app.syncNow();
+  const st = await b.state();
+  assert.equal(st.paused, false);
+  assert.equal(st.files[0].threads, 5, 'turned on again: it caught up');
+
+  assert.deepEqual(await b.post('/api/quit', {}), {});
+  await app.done;
+  assert.equal(quits, 1);
+});

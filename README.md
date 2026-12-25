@@ -95,8 +95,13 @@ Figma link to add a file; each file gets its own sheet.
   60, your choice). On a Mac it lives in the menu bar: closing the window
   leaves it working in the background, and the menu-bar icon opens any file's
   sheet directly.
-- **Quit stops everything.** Nothing is lost: open it again and it catches up,
-  because Figma still has the comments.
+- **You are in control of when it runs.** The top of the screen says
+  "DesignTrace is on" or "off", with a **Turn off / Turn on** button and a
+  **Quit** button. Off means off: not one request goes to Figma or Google,
+  and it stays off until you turn it on. Quit stops the whole app. Nothing is
+  left running in the background and nothing is installed as a service.
+- **Nothing is lost while it is off:** turn it on or open it again and it
+  catches up, because Figma still has the comments.
 - **Start at login** is a tick box in the app, off until you turn it on.
 - Figma has no way to list "all my files" for a personal token, so you add
   files by pasting their links.

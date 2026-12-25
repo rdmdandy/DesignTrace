@@ -4,8 +4,8 @@
 // the Node binary inside this app). While this app is open it records; Quit
 // stops everything; opening it again turns it back on.
 //
-//   - menu-bar icon: open the app screen, open any file's Google Sheet, sync now,
-//     start at login, quit
+//   - menu-bar icon: open the app screen, open any file's Google Sheet, turn
+//     recording off and on, sync now, start at login, quit
 //   - one window showing the app screen, which the engine serves on 127.0.0.1
 //   - Google sign-in and all outside links open in the normal browser
 //
@@ -121,6 +121,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func engineStopped(_ code: Int32) {
         if quitting { return }
         engine = nil
+        if code == 0 {
+            /* "Quit" was pressed on the screen: the engine ended itself, so the app goes too */
+            quitting = true
+            NSApp.terminate(nil)
+            return
+        }
         if code == 1 && !engineReady {
             fail("DesignTrace could not start. It may already be running on this computer: look for its icon in the menu bar, or stop the copy running in Terminal. Details are in " + logPath)
         } else {
@@ -159,7 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func stateArrived(_ fresh: [String: Any]) {
         state = fresh
-        let symbol = problemCount() > 0 ? "exclamationmark.bubble" : "text.bubble"
+        let symbol = flag("paused") ? "bubble.left" : problemCount() > 0 ? "exclamationmark.bubble" : "text.bubble"
         if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "DesignTrace") {
             image.isTemplate = true
             statusItem?.button?.image = image
@@ -228,6 +234,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             headline = "Starting…"
         } else if !isSetUp() {
             headline = "Set-up is not finished"
+        } else if flag("paused") {
+            headline = "DesignTrace is off"
         } else if problems > 0 {
             headline = "Running, but " + String(problems) + (problems == 1 ? " file needs attention" : " files need attention")
         }
@@ -243,7 +251,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             menu.addItem(item)
         }
         menu.addItem(NSMenuItem.separator())
-        if isSetUp() { menu.addItem(menuItem("Sync now", #selector(syncNow))) }
+        if isSetUp() {
+            menu.addItem(menuItem(flag("paused") ? "Turn on" : "Turn off (pause recording)", #selector(togglePaused)))
+            if !flag("paused") { menu.addItem(menuItem("Sync now", #selector(syncNow))) }
+        }
         let login = menuItem("Start at login", #selector(toggleStartAtLogin))
         login.state = flag("startAtLogin") ? .on : .off
         menu.addItem(login)
@@ -262,6 +273,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func syncNow() {
         post("/api/sync", [:]) { [weak self] _ in self?.refreshState() }
+    }
+
+    @objc private func togglePaused() {
+        post("/api/settings", ["paused": !flag("paused")]) { [weak self] _ in self?.refreshState() }
     }
 
     @objc private func toggleStartAtLogin() {

@@ -37,6 +37,7 @@ module.exports = (key) => `<!doctype html>
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .row input { flex: 1; min-width: 200px; margin: 0; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); display: inline-block; margin-right: 6px; } .dot.bad { background: var(--bad); }
   .empty { text-align: center; opacity: .7; padding: 18px 0 6px; }
+  .dot.off { background: #8888; } .power b { font-size: 16px; }
   [hidden] { display: none !important; }
 </style></head><body>
 <header><h1>DesignTrace</h1><span class="ver" id="ver"></span></header>
@@ -80,7 +81,12 @@ Nothing you type here leaves this computer, except to Google and Figma.</p>
 </div>
 
 <div id="home" hidden>
-<p class="sub" id="live"></p>
+<div class="card power">
+  <div class="row"><b id="powerText"></b><span style="flex:1"></span>
+    <button id="powerBtn" onclick="power(this)"></button>
+    <button class="quiet" onclick="quitApp(this)" title="Stops DesignTrace completely. Open it again to turn it back on.">Quit</button></div>
+  <p class="hint" id="live"></p>
+</div>
 <h3>Your Figma files</h3>
 <div id="files"></div>
 <div class="card">
@@ -95,20 +101,21 @@ Nothing you type here leaves this computer, except to Google and Figma.</p>
       <option>5</option><option>10</option><option>15</option><option>30</option><option>60</option></select> minutes</label>
     <label>&nbsp; Group comments by <select id="bucket" onchange="setting({ bucket: this.value })">
       <option value="day">day</option><option value="week">week</option><option value="hour">hour</option><option value="4h">4 hours</option></select></label>
-    <span style="flex:1"></span><button class="quiet" onclick="syncNow(this)">Sync now</button>
+    <span style="flex:1"></span><button class="quiet" id="syncBtn" onclick="syncNow(this)">Sync now</button>
   </div>
   <p class="hint" id="loginRow" hidden><label><input type="checkbox" id="login" onchange="setting({ startAtLogin: this.checked })">Start DesignTrace when I log in to this computer</label></p>
   <p class="hint"><span class="dot"></span>Google connected &nbsp; <button class="link" onclick="disconnect('google')">sign in again</button>
      &nbsp;&nbsp; <span class="dot"></span>Figma connected &nbsp; <button class="link" onclick="disconnect('figma')">change token</button></p>
   <p class="msg" id="m6"></p>
 </div>
-<p class="hint">DesignTrace records while it is running. You can close this window; it keeps working in the background. Quit it and it stops; open it again and it catches up on everything Figma still has.</p>
+<p class="hint">DesignTrace only works while it is open and switched on. <b>Turn off</b> pauses it; <b>Quit</b> stops it completely. Nothing stays behind in the background, and nothing starts by itself unless you tick "Start when I log in". When you turn it on again it catches up on everything Figma still has.</p>
 </div>
+<div id="gone" hidden><div class="card"><b>DesignTrace has quit.</b><p class="hint">Nothing is running now. Open DesignTrace again to turn it back on. You can close this page.</p></div></div>
 
 <script>
 const K = ${JSON.stringify(key)};
 const $ = (id) => document.getElementById(id);
-let adding = false;
+let adding = false, gone = false, paused = false;
 async function api(path, body) {
   const res = await fetch(path + '?k=' + K, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   return res.json();
@@ -158,9 +165,14 @@ async function refresh() {
   if (st.error) say(st.errorStep || 'm2', st.error, true);
   if (!showHome) return;
   const bad = st.files.filter((f) => f.problem).length;
+  paused = st.paused;
+  $('powerText').textContent = paused ? 'DesignTrace is off' : 'DesignTrace is on';
+  $('powerBtn').textContent = paused ? 'Turn on' : 'Turn off';
+  $('powerBtn').className = paused ? '' : 'quiet';
+  $('syncBtn').hidden = paused;
   $('live').innerHTML = '';
-  const dot = document.createElement('span'); dot.className = 'dot' + (bad ? ' bad' : '');
-  $('live').append(dot, st.syncing ? 'Syncing now…' : bad ? 'Running, but ' + bad + ' file' + (bad > 1 ? 's need' : ' needs') + ' attention.' : 'Running. Recording ' + st.files.length + ' Figma file' + (st.files.length > 1 ? 's' : '') + ' every ' + st.interval + ' minutes.');
+  const dot = document.createElement('span'); dot.className = 'dot' + (paused ? ' off' : bad ? ' bad' : '');
+  $('live').append(dot, paused ? 'Nothing is read from Figma or written to your sheets until you turn it on.' : st.syncing ? 'Syncing now…' : bad ? 'Running, but ' + bad + ' file' + (bad > 1 ? 's need' : ' needs') + ' attention.' : 'Running. Recording ' + st.files.length + ' Figma file' + (st.files.length > 1 ? 's' : '') + ' every ' + st.interval + ' minutes.');
   $('files').replaceChildren(...st.files.map(fileCard));
   if (document.activeElement !== $('interval')) $('interval').value = st.interval;
   if (document.activeElement !== $('bucket')) $('bucket').value = st.bucket;
@@ -177,7 +189,13 @@ const addFile = (b, input, msg) => busy(b, async () => {
 });
 const syncNow = (b) => busy(b, async () => { say('m6', 'Syncing…'); await api('/api/sync', {}); await refresh(); say('m6', 'Synced.'); });
 async function setting(change) { const r = await api('/api/settings', change); say('m6', r.error || 'Saved.', !!r.error); refresh(); }
+const power = (b) => busy(b, async () => { await api('/api/settings', { paused: !paused }); await refresh(); });
+const quitApp = (b) => busy(b, async () => {
+  gone = true;
+  await api('/api/quit', {});
+  $('home').hidden = true; $('setup').hidden = true; $('gone').hidden = false;
+});
 async function disconnect(what) { await api('/api/disconnect', { what }); refresh(); }
 refresh();
-setInterval(() => { if (!adding) refresh().catch(() => {}); }, 4000);
+setInterval(() => { if (!adding && !gone) refresh().catch(() => {}); }, 4000);
 </script></body></html>`;

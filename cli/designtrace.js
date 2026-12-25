@@ -121,6 +121,7 @@ async function runApp(cfg, alwaysOpen) {
     port: env.DESIGNTRACE_PORT ? Number(env.DESIGNTRACE_PORT) : DEFAULT_PORT,
     key: /^[A-Za-z0-9]{24,80}$/.test(env.DESIGNTRACE_KEY || '') ? env.DESIGNTRACE_KEY : undefined,
     native, autostart: autostart(env, process.platform),
+    onQuit: () => process.exit(0),
     log: (line) => console.log(stamp() + '  ' + line)
   });
   if (native) {

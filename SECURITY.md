@@ -39,7 +39,8 @@ value (state) and a code challenge (PKCE).
 - It is not signed with an Apple Developer ID and not notarised, because that
   needs a paid account. macOS therefore asks you to confirm the first time.
   Download it only from this repo's Releases page, and compare the file with
-  `SHA256SUMS.txt` there if you want to be sure.
+  the checksum published next to it (`SHA256SUMS.txt` or the `.sha256` file)
+  if you want to be sure.
 - "Start at login" writes one file,
   `~/Library/LaunchAgents/io.github.rdmdandy.designtrace.plist`, and unticking
   it deletes that file. Nothing else is installed outside the app.

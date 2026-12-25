@@ -72,6 +72,15 @@ mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 DMG="$OUT/DesignTrace-$VERSION-mac-$LABEL.dmg"
-hdiutil create -volname "DesignTrace" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+# hdiutil sometimes guesses the size too small ("No space left on device") or finds the
+# volume busy; give it the size and a few tries
+SIZE_MB=$(( $(du -sm "$STAGE" | cut -f1) + 60 ))
+for attempt in 1 2 3 4; do
+  if hdiutil create -volname "DesignTrace" -srcfolder "$STAGE" -size "${SIZE_MB}m" -ov -format UDZO "$DMG" >/dev/null; then break; fi
+  [ "$attempt" = 4 ] && { echo "Could not make the disk image."; exit 1; }
+  echo "   disk image attempt $attempt failed, trying again"
+  sleep 5
+done
+hdiutil verify "$DMG" >/dev/null
 rm -rf "$STAGE" "$OUT/$TARBALL" "$NODE_DIR" "$OUT/AppIcon.iconset"
 echo "Built $DMG ($(du -h "$DMG" | cut -f1))"

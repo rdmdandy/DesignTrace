@@ -1,0 +1,347 @@
+/**
+ * DesignTrace - Google Sheet glue (Apps Script only).
+ *
+ * Everything clever lives in core/core.js. This file only:
+ *   - reads the tabs of this spreadsheet
+ *   - calls the Figma REST API (no LLM, no MCP, no tokens)
+ *   - applies the cell writes that fhPlanSync() returns
+ *   - installs the menu and the timed trigger (the "heartbeat")
+ *
+ * The Figma token is kept in your own user properties: other editors of the
+ * sheet cannot read it.
+ */
+
+
+var FH_BOT_HEAD = '#e8eaed';
+var FH_USER_HEAD = '#fff2cc';
+var FH_INTERVALS = [5, 10, 15, 30, 60];
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('DesignTrace')
+    .addItem('Set up…', 'fhSetup')
+    .addItem('Sync now', 'fhSyncNow')
+    .addSeparator()
+    .addItem('Grouping (day / week / hour)…', 'fhChooseBucket')
+    .addItem('Auto-sync interval…', 'fhChooseInterval')
+    .addItem('Status', 'fhShowStatus')
+    .addSeparator()
+    .addItem('Disconnect', 'fhDisconnect')
+    .addToUi();
+}
+
+/* ---------- menu actions ---------- */
+
+function fhSetup() {
+  var ui = SpreadsheetApp.getUi();
+  var doc = PropertiesService.getDocumentProperties();
+  var user = PropertiesService.getUserProperties();
+
+  var a = ui.prompt('DesignTrace - step 1 of 2',
+    'Paste the link of the Figma Design file this sheet should record:', ui.ButtonSet.OK_CANCEL);
+  if (a.getSelectedButton() !== ui.Button.OK) return;
+  var parsed = fhParseFigmaUrl(a.getResponseText());
+  if (parsed.error) { ui.alert(parsed.error); return; }
+
+  var had = !!user.getProperty('fh_token');
+  var b = ui.prompt('DesignTrace - step 2 of 2',
+    'Paste a Figma personal access token.\n\n' +
+    'Create one in Figma: Settings > Security > Personal access tokens.\n' +
+    'Scopes: file_comments:read (needed), file_versions:read and file_content:read (optional).\n' +
+    'It is stored for your Google account only.' +
+    (had ? '\n\nLeave empty to keep the token you saved before.' : ''), ui.ButtonSet.OK_CANCEL);
+  if (b.getSelectedButton() !== ui.Button.OK) return;
+  var token = b.getResponseText().trim();
+  if (!token && !had) { ui.alert('A token is needed to read the comments.'); return; }
+  if (token) user.setProperty('fh_token', token);
+
+  doc.setProperty('fh_fileKey', parsed.key);
+  doc.deleteProperty('fh_framesOffUntil');
+  var res = fhRun_();
+  if (res.problem) {
+    ui.alert('Could not sync yet', res.problem, ui.ButtonSet.OK);
+    return;
+  }
+  var minutes = Number(doc.getProperty('fh_interval')) || 10;
+  fhInstallTriggers_(minutes);
+  ui.alert('Connected',
+    res.summary + '.\n\nThis sheet now checks Figma every ' + minutes + ' minutes and every time ' +
+    'it is opened, even when your computer is off.\n\nNext: in the Inbox tab, type a Function ' +
+    'for a comment (for example "Checkout / Payment"). The Timeline tab builds itself.',
+    ui.ButtonSet.OK);
+}
+
+function fhSyncNow() {
+  var res = fhRun_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (res.problem) SpreadsheetApp.getUi().alert('Sync problem', res.problem, SpreadsheetApp.getUi().ButtonSet.OK);
+  else ss.toast(res.summary, 'DesignTrace', 6);
+}
+
+function fhChooseBucket() {
+  var ui = SpreadsheetApp.getUi();
+  var doc = PropertiesService.getDocumentProperties();
+  var r = ui.prompt('Grouping',
+    'How should comments be grouped in the Bucket column?\n' +
+    'Type one of: day, week, hour, or a block of hours such as 4h.\n' +
+    'Now: ' + fhBucketMode(doc.getProperty('fh_bucket')), ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  doc.setProperty('fh_bucket', fhBucketMode(r.getResponseText()));
+  fhSyncNow();
+}
+
+function fhChooseInterval() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('Auto-sync interval',
+    'Check Figma every how many minutes? Type 5, 10, 15, 30 or 60. Type 0 to switch auto-sync off.',
+    ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var n = Number(r.getResponseText().trim());
+  if (n === 0) { fhRemoveTriggers_(); ui.alert('Auto-sync is off. "Sync now" still works.'); return; }
+  if (FH_INTERVALS.indexOf(n) < 0) { ui.alert('Please type 5, 10, 15, 30, 60 or 0.'); return; }
+  PropertiesService.getDocumentProperties().setProperty('fh_interval', String(n));
+  fhInstallTriggers_(n);
+  ui.alert('Auto-sync is on: every ' + n + ' minutes, and when the sheet is opened.');
+}
+
+function fhShowStatus() {
+  var doc = PropertiesService.getDocumentProperties();
+  var on = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'fhAutoSync'; });
+  SpreadsheetApp.getUi().alert('DesignTrace ' + FH_VERSION,
+    'File key: ' + (doc.getProperty('fh_fileKey') || '(not set up)') + '\n' +
+    'Grouping: ' + fhBucketMode(doc.getProperty('fh_bucket')) + '\n' +
+    'Auto-sync (for your account): ' + (on ? 'on, every ' + (doc.getProperty('fh_interval') || 10) + ' min' : 'off') + '\n' +
+    'Last sync: ' + (doc.getProperty('fh_status') || 'never'), SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+function fhDisconnect() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.alert('Disconnect', 'Stop syncing and forget your Figma token? The recorded history stays in the sheet.',
+    ui.ButtonSet.OK_CANCEL);
+  if (r !== ui.Button.OK) return;
+  fhRemoveTriggers_();
+  PropertiesService.getUserProperties().deleteProperty('fh_token');
+  ui.alert('Disconnected.');
+}
+
+/* ---------- triggers (the heartbeat) ---------- */
+
+function fhAutoSync() { fhRun_(); }
+
+function fhOpenSync() {
+  var res = fhRun_();
+  if (!res.problem && res.changed) SpreadsheetApp.getActiveSpreadsheet().toast(res.summary, 'DesignTrace', 8);
+}
+
+function fhRemoveTriggers_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    var fn = t.getHandlerFunction();
+    if (fn === 'fhAutoSync' || fn === 'fhOpenSync') ScriptApp.deleteTrigger(t);
+  });
+}
+
+function fhInstallTriggers_(minutes) {
+  fhRemoveTriggers_();
+  var timer = ScriptApp.newTrigger('fhAutoSync').timeBased();
+  if (minutes >= 60) timer.everyHours(1).create();
+  else timer.everyMinutes(minutes).create();
+  ScriptApp.newTrigger('fhOpenSync').forSpreadsheet(SpreadsheetApp.getActiveSpreadsheet()).onOpen().create();
+}
+
+/* ---------- one sync ---------- */
+
+function fhRun_() {
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(20000)) return { problem: '', summary: 'Another sync is running', changed: false };
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var doc = PropertiesService.getDocumentProperties();
+    var token = PropertiesService.getUserProperties().getProperty('fh_token');
+    var fileKey = doc.getProperty('fh_fileKey');
+    var tz = ss.getSpreadsheetTimeZone();
+    var now = new Date();
+
+    fhEnsureTabs_(ss);
+    var tabs = fhReadTabs_(ss);
+
+    var figma = null, problem = '';
+    if (!fileKey) problem = 'Not set up yet. Use DesignTrace > Set up…';
+    else if (!token) problem = 'No Figma token saved for your Google account. Use DesignTrace > Set up…';
+    else {
+      try { figma = fhFetchFigma_(fileKey, token, tabs, doc, now); }
+      catch (e) { problem = e.message || String(e); }
+    }
+
+    /* Even when Figma cannot be reached, your own edits still rebuild the Timeline. */
+    var plan = fhPlanSync({
+      tabs: tabs, figma: figma, now: now.toISOString(),
+      settings: { fileKey: fileKey, bucket: doc.getProperty('fh_bucket'), parts: fhGasParts_(tz) }
+    });
+    fhApply_(ss, plan.ops);
+
+    var stamp = Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm');
+    var status = stamp + ' - ' + (problem ? 'PROBLEM: ' + problem : plan.summary);
+    doc.setProperty('fh_status', status);
+    ss.getSheetByName('Inbox').getRange(1, 1).setNote('DesignTrace - last sync\n' + status);
+    return { problem: problem, summary: plan.summary, changed: plan.events.length > 0 };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function fhGasParts_(tz) {
+  return function (date) {
+    var p = Utilities.formatDate(date, tz, 'yyyy-MM-dd-HH-mm-EEE').split('-');
+    return { y: +p[0], m: +p[1], d: +p[2], h: +p[3] % 24, mi: +p[4], dow: p[5] };
+  };
+}
+
+/* ---------- Figma REST API ---------- */
+
+function fhFigmaGet_(pathOrUrl, token) {
+  var url = pathOrUrl.indexOf('http') === 0 ? pathOrUrl : 'https://api.figma.com' + pathOrUrl;
+  var res = UrlFetchApp.fetch(url, { headers: { 'X-Figma-Token': token }, muteHttpExceptions: true });
+  var code = res.getResponseCode();
+  if (code === 200) return JSON.parse(res.getContentText());
+  var err = new Error(
+    code === 401 || code === 403 ? 'Figma refused the token. It may have expired, lack the scope, or your account cannot open this file.'
+      : code === 404 ? 'Figma cannot find this file. Check the link in Set up.'
+        : code === 429 ? 'Figma asked us to slow down (rate limit). The next automatic sync will retry.'
+          : 'Figma answered with error ' + code + '. The next automatic sync will retry.');
+  err.code = code;
+  throw err;
+}
+
+function fhFetchFigma_(fileKey, token, tabs, doc, now) {
+  var base = '/v1/files/' + encodeURIComponent(fileKey);
+  var comments = fhFigmaGet_(base + '/comments', token).comments || [];
+
+  /* Optional extras. They never block the comment sync. */
+  var versions = [];
+  try {
+    var pages = (tabs.Raw || []).length ? 1 : 5;
+    var next = base + '/versions';
+    while (next && pages-- > 0) {
+      var page = fhFigmaGet_(next, token);
+      versions = versions.concat(page.versions || []);
+      next = page.pagination && page.pagination.next_page;
+    }
+  } catch (e) { /* no version scope or rate limited: labels stay as they are */ }
+
+  var frames = {};
+  var need = fhNeededFrames(tabs, comments).slice(0, 80);
+  var offUntil = Number(doc.getProperty('fh_framesOffUntil')) || 0;
+  if (need.length && now.getTime() > offUntil) {
+    try {
+      var got = fhFigmaGet_(base + '/nodes?depth=1&ids=' + encodeURIComponent(need.join(',')), token);
+      need.forEach(function (id) {
+        var n = got.nodes && got.nodes[id];
+        frames[id] = (n && n.document && n.document.name) || '(frame ' + id + ')';
+      });
+    } catch (e) {
+      /* This call has a small monthly allowance on View seats: pause it for a day. */
+      doc.setProperty('fh_framesOffUntil', String(now.getTime() + 24 * 3600 * 1000));
+    }
+  }
+  return { comments: comments, versions: versions, frames: frames };
+}
+
+/* ---------- reading and writing the spreadsheet ---------- */
+
+function fhTabSpec_(name) {
+  return FH_SCHEMA.filter(function (t) { return t.name === name; })[0];
+}
+
+function fhEnsureTabs_(ss) {
+  /* create every missing tab first, so the dropdowns can point at each other */
+  FH_SCHEMA.forEach(function (spec) {
+    if (!ss.getSheetByName(spec.name)) ss.insertSheet(spec.name);
+  });
+  FH_SCHEMA.forEach(function (spec) {
+    var sheet = ss.getSheetByName(spec.name);
+    var width = spec.headers.length;
+    if (sheet.getRange(1, 1).getDisplayValue() === spec.headers[0]) return;
+    if (sheet.getMaxColumns() < width) sheet.insertColumnsAfter(sheet.getMaxColumns(), width - sheet.getMaxColumns());
+
+    sheet.getRange(1, 1, 1, width).setValues([spec.headers]).setFontWeight('bold').setBackground(FH_BOT_HEAD);
+    sheet.setFrozenRows(1);
+    spec.headers.forEach(function (h, i) {
+      var col = sheet.getRange(1, i + 1, sheet.getMaxRows(), 1);
+      if (spec.autoCols.indexOf(i) < 0) col.setNumberFormat('@');
+      if (spec.userCols.indexOf(i) >= 0) sheet.getRange(1, i + 1).setBackground(FH_USER_HEAD);
+      if (spec.wide.indexOf(i) >= 0) { sheet.setColumnWidth(i + 1, 320); col.setWrap(true); }
+    });
+    sheet.getRange(1, 1, sheet.getMaxRows(), width).setVerticalAlignment('top');
+
+    if (spec.name === 'Inbox') {
+      sheet.getRange(2, 6, sheet.getMaxRows() - 1, 1).setDataValidation(
+        SpreadsheetApp.newDataValidation()
+          .requireValueInRange(ss.getSheetByName('Functions').getRange('A2:A'), true)
+          .setAllowInvalid(true).build());
+    }
+    if (spec.name === 'Functions') {
+      sheet.getRange(2, 2, sheet.getMaxRows() - 1, 1).setDataValidation(
+        SpreadsheetApp.newDataValidation().requireValueInList(['Focus', 'Side'], true).setAllowInvalid(true).build());
+    }
+    if (spec.name === 'Raw' || spec.name === 'Log') {
+      sheet.getRange(1, 1).setNote('Written by DesignTrace. Please do not edit this tab.');
+    }
+  });
+}
+
+/** Body rows (no header) of every tab. Bot tabs are read as text, user tabs keep real dates. */
+function fhReadTabs_(ss) {
+  var tabs = {};
+  FH_SCHEMA.forEach(function (spec) {
+    var sheet = ss.getSheetByName(spec.name);
+    var last = sheet.getLastRow();
+    if (last < 2) { tabs[spec.name] = []; return; }
+    var range = sheet.getRange(2, 1, last - 1, spec.headers.length);
+    tabs[spec.name] = spec.autoCols.length ? range.getValues() : range.getDisplayValues();
+  });
+  return tabs;
+}
+
+/** Text that Sheets would read as a formula or strip gets an invisible prefix. */
+function fhSafe_(v) {
+  if (typeof v !== 'string') return v;
+  var c = v.charAt(0);
+  return (c === '=' || c === '+' || c === "'") ? FH_ZWSP + v : v;
+}
+
+function fhWrite_(sheet, spec, row, col, values) {
+  if (!values.length) return;
+  var width = values[0].length;
+  var need = row + values.length - 1;
+  if (need > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), need - sheet.getMaxRows());
+  var safe = values.map(function (r) { return r.map(fhSafe_); });
+  /* keep bot cells as plain text so "1.0" stays "1.0" and ids keep their digits */
+  var from = -1;
+  for (var c = 0; c <= width; c++) {
+    var text = c < width && spec.autoCols.indexOf(col - 1 + c) < 0;
+    if (text && from < 0) from = c;
+    if (!text && from >= 0) {
+      sheet.getRange(row, col + from, values.length, c - from).setNumberFormat('@');
+      from = -1;
+    }
+  }
+  sheet.getRange(row, col, values.length, width).setValues(safe);
+}
+
+function fhApply_(ss, ops) {
+  var appendAt = {};
+  ops.forEach(function (op) {
+    var sheet = ss.getSheetByName(op.tab);
+    var spec = fhTabSpec_(op.tab);
+    if (op.op === 'set') {
+      fhWrite_(sheet, spec, op.row, op.col, op.values);
+    } else if (op.op === 'append') {
+      var start = appendAt[op.tab] || sheet.getLastRow() + 1;
+      fhWrite_(sheet, spec, start, 1, op.rows);
+      appendAt[op.tab] = start + op.rows.length;
+    } else if (op.op === 'replace') {
+      var last = sheet.getLastRow();
+      if (last > 1) sheet.getRange(2, 1, last - 1, spec.headers.length).clearContent();
+      fhWrite_(sheet, spec, 2, 1, op.rows);
+    }
+  });
+}

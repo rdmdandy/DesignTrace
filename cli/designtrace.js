@@ -3,21 +3,21 @@
  * DesignTrace, fully automatic: Figma comments into Google Sheets.
  * macOS, Windows and Linux. Node 20 or newer. No dependencies, no AI.
  *
- *   node cli/designtrace.js          set up if needed (opens a page in your browser), then keep syncing
- *   node cli/designtrace.js setup    open the set-up page again (add a Figma file, sign in again)
+ *   node cli/designtrace.js          start the app: set-up screen if needed, then keeps syncing until you stop it
+ *   node cli/designtrace.js open     same, and always open the app screen in your browser
  *   node cli/designtrace.js sync     sync every connected file once, then exit
  *   node cli/designtrace.js status   show what is connected
  *
+ * The Mac app (packaging/mac) runs this same file with Node bundled inside.
  * Everything is stored in ~/.designtrace on this computer. See docs/GOOGLE-SETUP.md.
  */
-const http = require('http');
-const crypto = require('crypto');
 const { spawn } = require('child_process');
 const core = require('../core/core.js');
 const { Config } = require('./config.js');
 const google = require('./google.js');
 const { fetchFigma, figmaGet } = require('./sync.js');
-const page = require('./setup-page.js');
+const { startApp, DEFAULT_PORT } = require('./app.js');
+const { autostart } = require('./autostart.js');
 
 const nameFromLink = (link, key) => {
   const m = /figma\.com\/[a-z]+\/[A-Za-z0-9]+\/(?:branch\/[A-Za-z0-9]+\/)?([^/?#]+)/.exec(link);
@@ -26,9 +26,12 @@ const nameFromLink = (link, key) => {
   return name || 'Figma file ' + key.slice(0, 6);
 };
 
+/** The link to open the file in Figma again: what was pasted, without the part after "?". */
+const figmaUrl = (link, key) => (/^https:\/\/([a-z0-9-]+\.)?figma\.com\//i.test(link) ? link.split(/[?#]/)[0] : 'https://www.figma.com/design/' + key);
+
 function auth(cfg, fetchImpl) {
   const client = cfg.googleClient, token = cfg.credentials.googleRefreshToken;
-  if (!client || !token) throw new Error('Google is not connected yet. Run: node cli/designtrace.js setup');
+  if (!client || !token) throw new Error('Google is not connected yet. Open DesignTrace and finish the set-up steps.');
   return new google.GoogleAuth({ client: google.parseClient(client), refreshToken: token, fetchImpl });
 }
 
@@ -82,102 +85,24 @@ async function addFile(cfg, link, ctx) {
     title: 'DesignTrace - ' + name, auth: a, fetchImpl,
     timeZone: ctx.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone
   });
-  const file = { name, figmaKey: parsed.key, sheetId: book.id, sheetUrl: book.url };
+  const file = { name, figmaKey: parsed.key, figmaUrl: figmaUrl(link, parsed.key), sheetId: book.id, sheetUrl: book.url };
   s.files.push(file);
   cfg.saveSettings(s);
   const r = await syncFile(file, { fetchImpl, auth: a, state: {}, bucket: s.bucket, figmaToken: cfg.figmaToken, now: ctx.now });
-  return { ...file, summary: r.summary };
+  return { ...file, summary: r.summary, counts: r.counts };
 }
 
-/* ---------- the set-up page server (this computer only) ---------- */
+/* ---------- the app: screen + background syncing (this computer only) ---------- */
 
-function startSetup(cfg, opts) {
-  opts = opts || {};
-  const fetchImpl = opts.fetchImpl || fetch;
-  const key = crypto.randomBytes(18).toString('hex');
-  let login = null, lastError = null, finish;
-  const done = new Promise((resolve) => { finish = resolve; });
-
-  const state = () => {
-    const c = cfg.credentials;
-    return {
-      client: !!cfg.googleClient, google: !!c.googleRefreshToken, figma: !!cfg.figmaToken,
-      files: cfg.settings.files.map((f) => ({ name: f.name, sheetUrl: f.sheetUrl })),
-      interval: cfg.settings.interval, error: lastError, errorStep: 'm2'
-    };
-  };
-  const actions = {
-    '/api/client': async (b) => {
-      let json;
-      try { json = JSON.parse(b.json); } catch (e) { throw new Error('That is not the whole JSON file. Paste everything from { to }.'); }
-      google.parseClient(json);
-      cfg.saveGoogleClient(json);
-    },
-    '/api/token': async (b) => {
-      const token = String(b.token || '').trim();
-      if (!token) throw new Error('Paste the token first.');
-      const res = await fetchImpl('https://api.figma.com/v1/me', { headers: { 'X-Figma-Token': token } });
-      /* 403 here only means the token has no "current user" scope, which is fine */
-      if (res.status === 401) throw new Error('Figma does not accept this token. Copy it again, or generate a new one.');
-      cfg.saveCredentials({ figmaToken: token });
-    },
-    '/api/add': (b) => addFile(cfg, String(b.link || ''), { fetchImpl }),
-    '/api/done': async () => { setTimeout(finish, 50); }
-  };
-
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://127.0.0.1');
-    const origin = 'http://127.0.0.1:' + server.address().port;
-    const send = (code, body, type) => {
-      res.writeHead(code, { 'Content-Type': type || 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' });
-      res.end(typeof body === 'string' ? body : JSON.stringify(body));
-    };
-    /* only this computer's browser, on the address we handed out */
-    if (req.headers.host !== '127.0.0.1:' + server.address().port) return send(403, { error: 'Wrong address.' });
-    try {
-      if (url.pathname === '/' && url.searchParams.has('state')) {
-        /* Google sends the person back here after they allow access */
-        if (!login || url.searchParams.get('state') !== login.state) return send(400, 'This sign-in link is not valid any more. Go back to the set-up page and try again.', 'text/plain; charset=utf-8');
-        const code = url.searchParams.get('code'), used = login;
-        login = null;
-        if (!code) lastError = 'Google sign-in was cancelled.';
-        else {
-          const t = await google.exchangeCode(fetchImpl, google.parseClient(cfg.googleClient), code, origin, used);
-          if (!t.refresh_token) lastError = 'Google did not return a lasting sign-in. Remove this app at myaccount.google.com/permissions and try again.';
-          else { cfg.saveCredentials({ googleRefreshToken: t.refresh_token }); lastError = null; }
-        }
-        res.writeHead(302, { Location: '/?k=' + key });
-        return res.end();
-      }
-      if (url.searchParams.get('k') !== key) return send(403, { error: 'This page was opened with an old link. Use the link printed in the terminal.' });
-      if (req.method === 'GET' && url.pathname === '/') return send(200, page(key), 'text/html; charset=utf-8');
-      if (req.method === 'GET' && url.pathname === '/api/state') { const s = state(); lastError = null; return send(200, s); }
-      if (req.method === 'GET' && url.pathname === '/google-start') {
-        login = google.newLogin();
-        res.writeHead(302, { Location: google.authUrl(google.parseClient(cfg.googleClient), origin, login) });
-        return res.end();
-      }
-      if (req.method === 'POST' && actions[url.pathname]) {
-        if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(415, { error: 'Unsupported request.' });
-        let raw = '';
-        for await (const chunk of req) { raw += chunk; if (raw.length > 200000) return send(413, { error: 'Too large.' }); }
-        try { return send(200, (await actions[url.pathname](JSON.parse(raw || '{}'))) || {}); }
-        catch (e) { return send(200, { error: e.message }); }
-      }
-      send(404, { error: 'Not found.' });
-    } catch (e) {
-      lastError = e.message;
-      res.writeHead(302, { Location: '/?k=' + key });
-      res.end();
-    }
-  });
-
-  return new Promise((resolve) => {
-    server.listen(opts.port || 0, '127.0.0.1', () => {
-      resolve({ url: 'http://127.0.0.1:' + server.address().port + '/?k=' + key, done, close: () => new Promise((r) => server.close(r)) });
-    });
-  });
+/** What one round of syncing needs. Called once per round by cli/app.js. */
+function context(cfg, fetchImpl, state) {
+  return { fetchImpl, auth: auth(cfg, fetchImpl), state: state || {}, bucket: cfg.settings.bucket, figmaToken: cfg.figmaToken };
 }
+
+const engine = { syncFile, addFile, context };
+
+/** The app screen without the background loop. Kept for tests and scripts. */
+const startSetup = (cfg, opts) => startApp(cfg, engine, { loop: false, ...opts });
 
 function openBrowser(url) {
   const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
@@ -189,12 +114,26 @@ function openBrowser(url) {
 
 const stamp = () => new Date().toLocaleString('sv-SE').slice(0, 16);
 
-async function runSetup(cfg) {
-  const s = await startSetup(cfg);
-  console.log('Set-up page (opens in your browser):\n  ' + s.url + '\nFinish the steps there, then press "Start syncing".');
-  if (!process.env.DESIGNTRACE_NO_BROWSER) openBrowser(s.url);
-  await s.done;
-  await s.close();
+/** Start the app and keep it running: screen + background syncing. Returns when it could not start. */
+async function runApp(cfg, alwaysOpen) {
+  const env = process.env, native = !!env.DESIGNTRACE_NATIVE;
+  const app = await startApp(cfg, engine, {
+    port: env.DESIGNTRACE_PORT ? Number(env.DESIGNTRACE_PORT) : DEFAULT_PORT,
+    key: /^[A-Za-z0-9]{24,80}$/.test(env.DESIGNTRACE_KEY || '') ? env.DESIGNTRACE_KEY : undefined,
+    native, autostart: autostart(env, process.platform),
+    log: (line) => console.log(stamp() + '  ' + line)
+  });
+  if (native) {
+    /* the Mac or Windows app holds our input open; when the app goes away, so do we */
+    process.stdin.on('end', () => process.exit(0)).on('error', () => process.exit(0)).resume();
+    console.log('DesignTrace engine ' + core.FH_VERSION + ' running on port ' + app.port);
+    return;
+  }
+  const isReady = cfg.googleClient && cfg.credentials.googleRefreshToken && cfg.figmaToken && cfg.settings.files.length;
+  console.log('DesignTrace ' + core.FH_VERSION + ' is running. Its screen:\n  ' + app.url +
+    (isReady ? '\nChecking Figma every ' + cfg.settings.interval + ' minutes.' : '\nFinish the set-up steps there.') +
+    '\nPress Ctrl+C to stop. Nothing is lost while it is off.');
+  if ((alwaysOpen || !isReady) && !env.DESIGNTRACE_NO_BROWSER) openBrowser(app.url);
 }
 
 async function main() {
@@ -213,23 +152,24 @@ async function main() {
     if (!s.files.length) console.log('  No Figma file connected yet.');
     return;
   }
-  const ready = () => cfg.googleClient && cfg.credentials.googleRefreshToken && cfg.figmaToken && cfg.settings.files.length;
-  if (cmd === 'setup' || (cmd === '' && !ready())) await runSetup(cfg);
-  if (!ready()) { console.log('Set-up is not finished. Run this command again to continue.'); process.exitCode = 1; return; }
-  if (cmd === 'setup') { console.log('Saved. Run "node cli/designtrace.js" to start syncing.'); return; }
-
-  const log = (line) => console.log(stamp() + '  ' + line);
-  const state = {};
-  const results = await syncAll(cfg, { state }, log);
-  if (cmd === 'sync') { process.exitCode = results.some((r) => r.problem) ? 2 : 0; return; }
-  const minutes = Math.max(1, Number(cfg.settings.interval) || 10);
-  console.log('Checking every ' + minutes + ' minutes. Press Ctrl+C to stop. Nothing is lost while this is off.');
-  for (;;) {
-    await new Promise((r) => setTimeout(r, minutes * 60000));
-    try { await syncAll(cfg, { state }, log); } catch (e) { log('PROBLEM: ' + e.message); }
+  if (cmd === 'sync') {
+    if (!(cfg.googleClient && cfg.credentials.googleRefreshToken && cfg.figmaToken && cfg.settings.files.length)) {
+      console.log('Set-up is not finished. Run "node cli/designtrace.js" first.');
+      process.exitCode = 1;
+      return;
+    }
+    const results = await syncAll(cfg, {}, (line) => console.log(stamp() + '  ' + line));
+    process.exitCode = results.some((r) => r.problem) ? 2 : 0;
+    return;
   }
+  if (cmd && cmd !== 'open' && cmd !== 'app' && cmd !== 'setup') {
+    console.log('Unknown command "' + cmd + '". Try: node cli/designtrace.js help');
+    process.exitCode = 1;
+    return;
+  }
+  await runApp(cfg, cmd === 'open' || cmd === 'setup');
 }
 
-module.exports = { syncFile, syncAll, addFile, startSetup, nameFromLink };
+module.exports = { syncFile, syncAll, addFile, startSetup, nameFromLink, context, engine, runApp };
 
 if (require.main === module) main().catch((e) => { console.error(e.message); process.exitCode = 1; });

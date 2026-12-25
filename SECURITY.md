@@ -19,14 +19,34 @@ There is no DesignTrace server and no shared DesignTrace app at Google or
 Figma. No data is sent anywhere else, no usage is reported, and no AI model is
 called.
 
-## The set-up page
+## The app screen
 
-Route A opens a page served from your own computer at `127.0.0.1` on a random
-port. It answers only requests that carry the one-time key printed in the
-terminal, only on that exact address, and only JSON requests, so another web
-page cannot drive it. Google's answer to the sign-in is checked against a
-one-time value (state) and a code challenge (PKCE). The page closes when
-set-up ends.
+Route A shows a screen served from your own computer at `127.0.0.1`, port
+47615, for as long as the app runs. It answers only requests that carry a key
+made fresh at every start (known to the Mac app's own window, or printed in
+your terminal), only on that exact address, and only JSON requests, so another
+web page cannot drive it. Without the key it says only that it is running and
+which version. Google's answer to the sign-in is checked against a one-time
+value (state) and a code challenge (PKCE).
+
+## The Mac app
+
+- It contains this repo's `core/` and `cli/` folders, a small Swift program
+  (`packaging/mac/main.swift`) and Node.js downloaded from nodejs.org during
+  the build and checked against its published checksum. The build runs in the
+  open on GitHub Actions (`.github/workflows/mac-app.yml`); you can also build
+  it yourself with `bash packaging/mac/build.sh`.
+- It is not signed with an Apple Developer ID and not notarised, because that
+  needs a paid account. macOS therefore asks you to confirm the first time.
+  Download it only from this repo's Releases page, and compare the file with
+  `SHA256SUMS.txt` there if you want to be sure.
+- "Start at login" writes one file,
+  `~/Library/LaunchAgents/io.github.rdmdandy.designtrace.plist`, and unticking
+  it deletes that file. Nothing else is installed outside the app.
+- Its log, `~/Library/Logs/DesignTrace.log`, holds file names and counts
+  ("Checkout: 2 new comments"), never comment text or tokens, and starts
+  fresh every time the app opens.
+- It does not update itself and does not check for updates.
 
 ## Your Figma token and Google sign-in
 

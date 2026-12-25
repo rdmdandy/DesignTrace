@@ -16,12 +16,13 @@ Checkout / Payment / Card form   [Focus]
 
 - **No AI needed.** It uses Figma's normal REST API. No LLM, no tokens, no cost.
 - **Nothing to install for reviewers.** They keep commenting in Figma as usual.
-- **No dependencies.** Plain Node on Mac / Windows / Linux, or one script inside a Google Sheet.
+- **A small Mac app** that sits in the menu bar, or plain Node on Mac / Windows / Linux, or one script inside a Google Sheet. No dependencies.
 - **Nothing passes through us.** No DesignTrace server, no shared app, no analytics.
 - **Open source**, MIT licence. Not affiliated with Figma.
 
-> Status: v0.2.0, an early release. The logic is covered by 41 automated tests,
-> including stress runs and simulated Google and Figma services. If something
+> Status: v0.3.0, an early release. The logic is covered by 47 automated tests,
+> including stress runs and simulated Google and Figma services, and the Mac
+> app is built and opened on a real Mac by GitHub on every change. If something
 > behaves differently with your real accounts, please open an issue.
 
 ## Try it in 10 seconds (made-up data, no accounts)
@@ -36,25 +37,43 @@ You need [Node.js](https://nodejs.org) 20 or newer. There is no `npm install` st
 
 ## Pick how to run it
 
-| | A. Automatic | B. Script inside the sheet | C. Files only |
+| | A. The app (automatic) | B. Script inside the sheet | C. Files only |
 |---|---|---|---|
-| Set-up | One guided page, four steps, once | Paste a script into each sheet | One command |
+| Set-up | One guided screen, four steps, once | Paste a script into each sheet | One command |
 | Creates and fills the sheet for you | Yes | No, you make it | No sheet, CSV files |
 | Keeps syncing when your computer is off | No | Yes, it runs on Google's servers | No |
-| Needs | Node.js, a Google account, your own Google client | A Google account | Node.js |
+| Needs | The Mac app (or Node.js), a Google account, your own Google client | A Google account | Node.js |
 
 All three share the same logic and produce the same tabs.
 
-### A. Automatic (recommended)
+### A. The app (recommended)
 
-The hard part is done once, step by step, on a page that opens in your browser.
-After that every comment is recorded by itself.
+The hard part is done once, step by step, on one screen. After that every
+comment is recorded by itself.
+
+**On a Mac:** download the app from the
+[Releases page](https://github.com/rdmdandy/DesignTrace/releases):
+`…-mac-apple-chip.dmg` for M1 and later, `…-mac-intel.dmg` for Intel Macs
+(Apple menu > About This Mac tells you which). Open the file and drag
+DesignTrace into Applications. macOS 12 or later. Nothing else to install.
+
+The app is not signed with a paid Apple developer account, so the first time
+macOS asks you to confirm: right-click DesignTrace in Applications and choose
+**Open**, or open it once and then allow it under **System Settings > Privacy &
+Security > Open Anyway**. See [packaging/mac/README.md](packaging/mac/README.md).
+
+![The DesignTrace Mac app: a window with the four set-up steps, and its icon in the menu bar](docs/images/mac-app.png)
+
+**On Windows or Linux, or without the app:** install [Node.js](https://nodejs.org)
+20 or newer, download this repo, and run:
 
 ```bash
 node cli/designtrace.js
 ```
 
-The page walks you through four steps and ticks each one off:
+It is the same screen, shown in your browser. A Windows app is planned.
+
+The screen walks you through four steps and ticks each one off:
 
 1. **Your Google client.** You create your own in Google Cloud (about 10
    minutes, once; a whole company can share one). See
@@ -65,12 +84,21 @@ The page walks you through four steps and ticks each one off:
 3. **Your Figma token** (see below).
 4. **The Figma file link.** A new Google Sheet is created, formatted and filled.
 
-Then leave the terminal window open. It checks Figma every 10 minutes. If you
-close it or go offline nothing is lost: start it again and it catches up. Run
-`node cli/designtrace.js setup` to connect another Figma file; each file gets
-its own sheet.
+After set-up the screen lists your Figma files. Each has an **Open sheet**
+button, so you never have to look for the sheet in Google Drive. Paste another
+Figma link to add a file; each file gets its own sheet.
 
-Nothing passes through anyone else: the page runs on your computer, your
+- **While the app is open it records**, checking Figma every 10 minutes (5 to
+  60, your choice). On a Mac it lives in the menu bar: closing the window
+  leaves it working in the background, and the menu-bar icon opens any file's
+  sheet directly.
+- **Quit stops everything.** Nothing is lost: open it again and it catches up,
+  because Figma still has the comments.
+- **Start at login** is a tick box in the app, off until you turn it on.
+- Figma has no way to list "all my files" for a personal token, so you add
+  files by pasting their links.
+
+Nothing passes through anyone else: the app runs on your computer, your
 tokens stay in `~/.designtrace`, and the comments go from Figma straight to
 your own sheet.
 
@@ -112,7 +140,7 @@ The next sync merges your edits.
 
 Open this folder in Claude Code or Codex and say "set up DesignTrace for me".
 [`AGENTS.md`](AGENTS.md) tells the agent what to do. The agent starts the
-set-up page and you do the sign-ins in your browser, so your Figma token and
+app screen and you do the sign-ins in your browser, so your Figma token and
 Google sign-in never pass through the chat. The sync itself never calls an LLM.
 
 ### Getting a Figma token
@@ -126,8 +154,8 @@ In Figma: **Settings > Security > Personal access tokens > Generate new token**.
 | `file_content:read` | Optional | The name of the frame a comment is pinned to |
 
 DesignTrace only reads. It never changes or resolves anything in Figma. Figma
-tokens expire, so when the sync reports "Figma refused the token", make a new
-one and run set-up again.
+tokens expire, so when the app reports "Figma refused the token", make a new
+one and choose **change token** in the app.
 
 ## How you use it
 
@@ -232,9 +260,8 @@ summary on top of the recorded history is a possible later addition.
 
 ## Roadmap
 
-- Local mini app (React) on top of the same core, for people who want more
-  than a spreadsheet.
-- Start automatically when the computer starts.
+- A Windows app like the Mac one (tray icon, start at login).
+- A signed and notarised Mac app, so macOS opens it without the extra confirmation.
 - Optional AI summaries, off by default.
 - A public template sheet, so set-up is "make a copy".
 
@@ -245,7 +272,7 @@ The whole product is one pure function, `fhPlanSync`, in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```bash
-node --test            # 41 tests, about 10 seconds, no network
+node --test            # 47 tests, about 10 seconds, no network
 node scripts/build.js  # rebuild google-sheet/Code.gs after changing core or glue
 ```
 

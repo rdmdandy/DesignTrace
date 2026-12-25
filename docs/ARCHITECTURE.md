@@ -37,7 +37,7 @@ Notion) is a small job. There are three adapters today:
 
 | Route | Adapter | Workbook |
 |---|---|---|
-| A. Automatic | `cli/designtrace.js` + `cli/google.js` | A Google Sheet, through the Sheets REST API (values written as RAW) |
+| A. The app | `cli/designtrace.js` + `cli/google.js`, run by `cli/app.js` | A Google Sheet, through the Sheets REST API (values written as RAW) |
 | B. Script inside the sheet | `apps-script/glue.js` | The sheet the script is bound to |
 | C. Files only | `cli/sync.js` + `cli/workbook.js` | `data/<key>/workbook.json` plus CSV files |
 
@@ -45,6 +45,33 @@ Route A reads the sheet with two requests (tab list and time zone, then all
 six tabs in one `values:batchGet`) and writes nothing on a quiet heartbeat.
 Dates a person typed arrive as Sheets day numbers in the sheet's own time
 zone and are turned into local `YYYY-MM-DD HH:mm` text before the core sees them.
+
+## The app around route A
+
+`cli/app.js` is the whole app engine: one small HTTP server on `127.0.0.1:47615`
+that serves the screen (`cli/app-page.js`), runs the set-up steps, and runs
+the background loop that calls `syncFile` for every connected file. It holds
+no state of its own beyond "last result per file" for display; settings live
+in `~/.designtrace` and the record lives in the sheets.
+
+```
+  Mac app (packaging/mac/main.swift)          any system
+  menu-bar icon + window (WKWebView)          node cli/designtrace.js + your browser
+            \                                      /
+             +--- starts, and shows the screen of --+
+                              |
+                      cli/app.js  (engine)
+                 screen | set-up steps | sync loop
+                              |
+              cli/designtrace.js syncFile -> core fhPlanSync
+```
+
+The Mac program adds nothing to the logic. It starts the engine with the
+Node.js inside the app, holds a pipe to it (when the app goes away for any
+reason the engine sees the pipe close and exits), shows the screen in a
+window, and reads `/api/state` for its menu. Google sign-in opens in the
+normal browser, because Google does not allow sign-in inside an app's own
+web view. A Windows app can be built the same way.
 
 ## The workbook is the database
 

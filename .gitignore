@@ -159,3 +159,6 @@ vite.config.ts.timestamp-*
 data/
 demo-output/
 *.tmp
+
+# Mac app build output (packaging/mac/build.sh)
+build/

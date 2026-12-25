@@ -16,14 +16,14 @@ Checkout / Payment / Card form   [Focus]
 
 - **No AI needed.** It uses Figma's normal REST API. No LLM subscription, no AI tokens, no cost. The only key it needs is a free Figma access token.
 - **Nothing to install for reviewers.** They keep commenting in Figma as usual.
-- **A small Mac app** that sits in the menu bar, or plain Node on Mac / Windows / Linux, or one script inside a Google Sheet. No dependencies.
+- **A small app with an icon near the clock** (Mac menu bar, Windows notification area): open it, turn it off and on, start at login, quit. Or plain Node on Mac / Windows / Linux, or one script inside a Google Sheet. No dependencies.
 - **Nothing passes through us.** No DesignTrace server, no shared app, no analytics.
 - **Open source**, MIT licence. Not affiliated with Figma.
 
-> Status: v0.3.2, an early release. The logic is covered by 57 automated tests,
+> Status: v0.3.3, an early release. The logic is covered by 57 automated tests,
 > including stress runs, syncs cut short at every possible point, and simulated
 > Google and Figma services, and the Mac
-> app is built and opened on a real Mac by GitHub on every change. If something
+> and Windows apps are built and started on real machines by GitHub on every change. If something
 > behaves differently with your real accounts, please open an issue.
 
 ## Try it in 10 seconds (made-up data, no accounts)
@@ -43,7 +43,7 @@ You need [Node.js](https://nodejs.org) 20 or newer. There is no `npm install` st
 | Set-up | One guided screen, four steps, once | Paste a script into each sheet | One command |
 | Creates and fills the sheet for you | Yes | No, you make it | No sheet, CSV files |
 | Keeps syncing when your computer is off | No | Yes, it runs on Google's servers | No |
-| Needs | The Mac app (or Node.js), a Google account, your own Google client | A Google account | Node.js |
+| Needs | The Mac or Windows download (or Node.js), a Google account, your own Google client | A Google account | Node.js |
 
 All three share the same logic and produce the same tabs.
 
@@ -65,16 +65,27 @@ Security > Open Anyway**. See [packaging/mac/README.md](packaging/mac/README.md)
 
 ![The DesignTrace Mac app: a window with the four set-up steps, and its icon in the menu bar](docs/images/mac-app.png)
 
-**One download for Windows and Mac, no installer:** install
-[Node.js](https://nodejs.org) once (the LTS version), then download this repo
-(**Code > Download ZIP**), unzip it, and double-click:
+**On Windows:** download `…-windows.zip` from the same
+[Releases page](https://github.com/rdmdandy/DesignTrace/releases), unzip it
+anywhere and double-click **DesignTrace.bat**. Nothing is installed and
+Node.js is in the folder. A small blue speech-bubble icon appears near the
+clock (click the small arrow there if it is hidden) and the screen opens in
+your browser:
 
-- `DesignTrace.bat` on Windows
-- `DesignTrace.command` on a Mac (the first time: right-click > Open)
+- **click** the icon to open DesignTrace: your files, their sheets, the Google
+  sign-in and Figma token under Settings
+- **right-click** for the menu: open a sheet, **Turn off / Turn on**, Sync now,
+  **Start when I log in**, **Quit**
 
-It is the same app with the same screen, shown in your browser. A small
-window stays open while it runs; close it to stop. In a terminal the same
-thing is `node cli/designtrace.js`.
+Windows may show "Windows protected your PC" for a downloaded file: choose
+**More info > Run anyway**. See [packaging/windows/README.md](packaging/windows/README.md).
+
+**Straight from this repo, on any system:** install
+[Node.js](https://nodejs.org) once (the LTS version), download the repo
+(**Code > Download ZIP**), unzip it, and double-click `DesignTrace.bat` on
+Windows (the same icon near the clock) or `DesignTrace.command` on a Mac
+(the first time: right-click > Open; a small window stays open while it runs,
+close it to stop). In a terminal the same thing is `node cli/designtrace.js`.
 
 The screen walks you through four steps and ticks each one off:
 
@@ -92,9 +103,9 @@ button, so you never have to look for the sheet in Google Drive. Paste another
 Figma link to add a file; each file gets its own sheet.
 
 - **While the app is open it records**, checking Figma every 10 minutes (5 to
-  60, your choice). On a Mac it lives in the menu bar: closing the window
-  leaves it working in the background, and the menu-bar icon opens any file's
-  sheet directly.
+  60, your choice). It lives behind its icon (Mac menu bar, Windows
+  notification area): closing the window or browser tab leaves it working,
+  and the icon's menu opens any file's sheet directly.
 - **You are in control of when it runs.** The top of the screen says
   "DesignTrace is on" or "off", with a **Turn off / Turn on** button and a
   **Quit** button. Off means off: not one request goes to Figma or Google,
@@ -190,6 +201,38 @@ A typical day:
 5. Where a comment made you change the design, type `v2` under **Led to
    version**, and describe the change in the Versions tab.
 6. The Timeline now reads: v1, the comment, who agreed, v2 and why.
+
+### Can I edit the sheet?
+
+Yes, in the yellow columns. The sheet is where you file comments, not a copy
+to look at.
+
+- **Figma is the only source of comments, and nothing ever goes back to
+  Figma.** DesignTrace reads Figma and never writes to it. Editing the sheet
+  cannot change, resolve or delete a comment in Figma.
+- **Yellow headers are yours** (Function, About version, Led to version,
+  Decision / note, Area, Action, and the Functions and Versions tabs).
+  DesignTrace never overwrites what you type there.
+- **Grey headers belong to DesignTrace.** If you change one of those cells in
+  the Inbox, the next sync puts Figma's value back. The Timeline is rebuilt at
+  every sync, so make your point in a yellow column and it will appear there.
+- **Log and Raw are DesignTrace's own record.** Google asks "are you sure?"
+  before you edit them (a warning, not a lock). Leave them alone.
+- Sorting, filtering, colouring rows, adding your own tabs and adding columns
+  to the right are all safe.
+
+### Answering "why is it designed like this?"
+
+That question is what the sheet is for. Open the **Timeline**, click the
+filter button on **Function** and pick, say, `Checkout / Payment / Card form`.
+You get that one function's story in order: v1, each comment about it with
+who said it and who agreed, the reply, the decision you noted, v2 and the
+comment that caused it, with a link back to each thread in Figma.
+
+It is only as good as the filing: a comment appears under a function once you
+have typed the function (one pick from a list) and, where it changed the
+design, the version it led to. Comments nobody filed stay in the Inbox and
+are still searchable.
 
 ### The hierarchy
 
@@ -288,9 +331,9 @@ See [SECURITY.md](SECURITY.md).
 
 - **The app:** "remove" next to a file stops recording it and keeps the sheet.
   "sign in again" and "change token" under Settings replace your Google
-  sign-in or Figma token. To remove everything, quit the app and delete the
-  folder `~/.designtrace`; on a Mac also untick "Start at login" first and
-  drag the app to the Bin.
+  sign-in or Figma token. To remove everything, untick "Start at login",
+  quit the app and delete the folder `~/.designtrace`; then drag the Mac app
+  to the Bin, or delete the unzipped folder on Windows.
 - **Google's side:** remove the app's access at
   [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 - **Figma's side:** delete the token under Settings > Security.
@@ -308,7 +351,8 @@ summary on top of the recorded history is a possible later addition.
 
 ## Roadmap
 
-- A Windows app like the Mac one (tray icon, start at login).
+- A window of its own on Windows (today the screen opens in your browser).
+- A one-page "story" per function, ready to paste into a deck.
 - A signed and notarised Mac app, so macOS opens it without the extra confirmation.
 - Area and Action shown in the Timeline, and filled in by AI if you want (off by default).
 - Optional AI summaries, off by default.

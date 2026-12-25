@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 const dt = require('../cli/designtrace.js');
 const { startApp, DEFAULT_PORT } = require('../cli/app.js');
-const { autostart, macAutostart } = require('../cli/autostart.js');
+const { autostart, macAutostart, winAutostart } = require('../cli/autostart.js');
 const page = require('../cli/app-page.js');
 const scenario = require('../sample/scenario.js');
 const { CLIENT, LINK, fakeWorld, freshConfig, browser } = require('../sample/fake-world.js');
@@ -85,7 +85,7 @@ test('app: settings, remove a file, sign in again', async (t) => {
   await b.post('/api/sync', {});
   assert.equal((await b.state()).bucket, 'week');
   assert.equal(w.cell(id, 'Inbox', 2, 2), '2026-W10', 'grouping by week reaches the sheet');
-  assert.match((await b.post('/api/settings', { startAtLogin: true })).error, /only offered in the Mac app/);
+  assert.match((await b.post('/api/settings', { startAtLogin: true })).error, /runs as an app/);
 
   await b.post('/api/disconnect', { what: 'google' });
   let st = await b.state();
@@ -163,6 +163,22 @@ test('app: start at login is a single file that can be turned off again', async 
 
   assert.equal(autostart({}, 'darwin'), null, 'only offered inside the Mac app');
   assert.equal(autostart({ DESIGNTRACE_APP_PATH: 'C:/x' }, 'win32'), null);
+
+  /* Windows: one small file in the Startup folder, same idea */
+  const startup = fs.mkdtempSync(path.join(os.tmpdir(), 'designtrace-startup-'));
+  const win = winAutostart('C:\\Tools\\DesignTrace\\packaging\\windows\\tray.ps1', startup);
+  assert.equal(win.enabled(), false);
+  win.set(true);
+  assert.deepEqual(fs.readdirSync(startup), ['DesignTrace.cmd']);
+  const cmd = fs.readFileSync(win.file, 'utf8');
+  assert.match(cmd, /-File "C:\\Tools\\DesignTrace\\packaging\\windows\\tray\.ps1" -Hidden/);
+  assert.ok(!/reg add|schtasks|sc create/i.test(cmd), 'no registry entry, scheduled task or service');
+  winAutostart('D:\\Moved\\tray.ps1', startup).refresh();
+  assert.match(fs.readFileSync(win.file, 'utf8'), /D:\\Moved\\tray\.ps1/);
+  win.set(false);
+  assert.deepEqual(fs.readdirSync(startup), []);
+  assert.ok(autostart({ DESIGNTRACE_TRAY: 'C:\\x\\tray.ps1', DESIGNTRACE_STARTUP_FOLDER: startup }, 'win32'), 'offered when started from the tray icon');
+  assert.equal(autostart({}, 'win32'), null);
 
   /* and through the screen */
   const w = fakeWorld(), cfg = freshConfig();

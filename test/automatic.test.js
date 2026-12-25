@@ -71,6 +71,7 @@ test('set-up page: four steps, then the sheet exists and is filled', async () =>
   assert.deepEqual([w.cell(id, 'Inbox', 1, 19), w.cell(id, 'Inbox', 1, 20)], ['Area', 'Action']);
   assert.deepEqual(w.formats.filter((x) => /^setBasicFilter/.test(x)), ['setBasicFilter:100', 'setBasicFilter:103'], 'filter buttons on Inbox and Timeline');
   assert.equal(w.formats.filter((x) => x === 'setDataValidation').length, 4, 'lists for Function, Area, Action and Focus / Side');
+  assert.equal(w.formats.filter((x) => x === 'addProtectedRange').length, 2, 'an are-you-sure warning on Raw and Log');
   assert.equal(w.body(id, 'Inbox').length, 4);
   assert.equal(w.cell(id, 'Inbox', 2, 14), 'Card form');
 

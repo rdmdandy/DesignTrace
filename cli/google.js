@@ -119,6 +119,12 @@ function formatRequests(spec, sheetId) {
   Object.keys(spec.lists || {}).forEach((c) => out.push(pick(+c, { type: 'ONE_OF_LIST', values: spec.lists[c].map((v) => ({ userEnteredValue: v })) })));
   /* filter buttons on the header row: after months of comments, pick one function, one week or "Open" in two clicks */
   if (spec.name === 'Inbox' || spec.name === 'Timeline') out.push({ setBasicFilter: { filter: { range: range(0, undefined, 0, width) } } });
+  /* Raw and Log are DesignTrace's own record: Google asks 'are you sure?' before a person edits them.
+     A warning only, so nobody is locked out and DesignTrace itself is never stopped. */
+  if (spec.name === 'Raw' || spec.name === 'Log') {
+    out.push({ addProtectedRange: { protectedRange: { range: { sheetId }, warningOnly: true,
+      description: 'Written by DesignTrace. Changes here are overwritten or can confuse the next sync.' } } });
+  }
   return out;
 }
 

@@ -114,7 +114,7 @@ function startApp(cfg, engine, opts) {
       if (b.bucket != null) s.bucket = core.fhBucketMode(b.bucket);
       if (b.paused != null) s.paused = !!b.paused;
       if (b.startAtLogin != null) {
-        if (!autostart) throw new Error('Starting at login is only offered in the Mac app for now.');
+        if (!autostart) throw new Error('Starting at login is offered when DesignTrace runs as an app: the Mac app, or DesignTrace.bat on Windows.');
         autostart.set(!!b.startAtLogin);
       }
       cfg.saveSettings(s);

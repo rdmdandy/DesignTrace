@@ -117,6 +117,12 @@ const stamp = () => new Date().toLocaleString('sv-SE').slice(0, 16);
 /** Start the app and keep it running: screen + background syncing. Returns when it could not start. */
 async function runApp(cfg, alwaysOpen) {
   const env = process.env, native = !!env.DESIGNTRACE_NATIVE;
+  /* started by the Mac app or the Windows tray icon: they hold our input open, and own the screen */
+  const held = native || !!env.DESIGNTRACE_HELD;
+  if (env.DESIGNTRACE_LOG) {
+    const out = require('fs').createWriteStream(env.DESIGNTRACE_LOG, { flags: 'w' });
+    console.log = console.error = (...parts) => { out.write(parts.join(' ') + '\n'); };
+  }
   const app = await startApp(cfg, engine, {
     port: env.DESIGNTRACE_PORT ? Number(env.DESIGNTRACE_PORT) : DEFAULT_PORT,
     key: /^[A-Za-z0-9]{24,80}$/.test(env.DESIGNTRACE_KEY || '') ? env.DESIGNTRACE_KEY : undefined,
@@ -124,8 +130,8 @@ async function runApp(cfg, alwaysOpen) {
     onQuit: () => process.exit(0),
     log: (line) => console.log(stamp() + '  ' + line)
   });
-  if (native) {
-    /* the Mac or Windows app holds our input open; when the app goes away, so do we */
+  if (held) {
+    /* the Mac app or the Windows tray icon holds our input open; when it goes away, so do we */
     process.stdin.on('end', () => process.exit(0)).on('error', () => process.exit(0)).resume();
     console.log('DesignTrace engine ' + core.FH_VERSION + ' running on port ' + app.port);
     return;

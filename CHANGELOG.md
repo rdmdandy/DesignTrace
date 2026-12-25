@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.3 - 2026-12-25
+
+- **Windows: an icon near the clock** instead of a black window.
+  `DesignTrace.bat` now starts DesignTrace hidden behind a small icon in the
+  notification area. Click it to open the screen; right-click for the menu:
+  open a sheet, Turn off / Turn on, Sync now, Start when I log in, Quit.
+  `DesignTrace.bat console` is the old window.
+- **Windows download** (`…-windows.zip`) with Node.js inside: unzip and
+  double-click, nothing to install. Built and started on a Windows machine by
+  GitHub Actions on every change.
+- **Start when I log in on Windows**: one file in your Startup folder, removed
+  when you untick it.
+- Raw and Log now carry an "are you sure?" warning in Google Sheets, so the
+  record is not edited by accident (new sheets, app route).
+- README: "Can I edit the sheet?" and "Answering why is it designed like this".
+
 ## 0.3.2 - 2026-12-25
 
 - **On / Off switch and a Quit button** at the top of the screen (and in the

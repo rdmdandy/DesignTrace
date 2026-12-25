@@ -2,8 +2,9 @@
  * "Start DesignTrace when I log in". Off unless the person turns it on.
  *
  * macOS: one small file in ~/Library/LaunchAgents that opens the app, hidden,
- * at login. Turning it off deletes that file. Nothing else is installed.
- * Other systems: not offered yet.
+ * at login. Windows: one small file in your Startup folder that starts the
+ * tray icon, hidden. Turning it off deletes that file. Nothing else is
+ * installed: no service, no scheduled task, no registry entry.
  */
 const fs = require('fs');
 const os = require('os');
@@ -44,10 +45,34 @@ function macAutostart(appPath, dir) {
   return self;
 }
 
+function winAutostart(trayScript, dir) {
+  dir = dir || path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup');
+  const file = path.join(dir, 'DesignTrace.cmd');
+  const body = '@echo off\r\n' +
+    'rem Starts DesignTrace when you log in. Made by its "Start when I log in" tick box; untick it to remove this file.\r\n' +
+    'start "" /min powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + trayScript + '" -Hidden\r\n';
+  const self = {
+    file,
+    enabled: () => fs.existsSync(file),
+    set(on) {
+      if (!on) return fs.rmSync(file, { force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, body);
+    },
+    /** The folder was moved since this was turned on: point the login item at where it is now. */
+    refresh() {
+      if (!self.enabled()) return;
+      try { if (fs.readFileSync(file, 'utf8') !== body) fs.writeFileSync(file, body); } catch (e) { /* not worth stopping for */ }
+    }
+  };
+  return self;
+}
+
 /** The start-at-login switch for this run, or null where it is not offered. */
 function autostart(env, platform) {
   if (platform === 'darwin' && env.DESIGNTRACE_APP_PATH) return macAutostart(env.DESIGNTRACE_APP_PATH, env.DESIGNTRACE_LAUNCH_AGENTS);
+  if (platform === 'win32' && env.DESIGNTRACE_TRAY) return winAutostart(env.DESIGNTRACE_TRAY, env.DESIGNTRACE_STARTUP_FOLDER);
   return null;
 }
 
-module.exports = { autostart, macAutostart, LABEL };
+module.exports = { autostart, macAutostart, winAutostart, LABEL };

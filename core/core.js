@@ -18,7 +18,7 @@
  * top-level name starts with fh/FH, no optional chaining.
  */
 
-var FH_VERSION = '0.3.2';
+var FH_VERSION = '0.3.3';
 
 /* Column layout of every tab. Positions are fixed: do not reorder. */
 var FH_SCHEMA = [

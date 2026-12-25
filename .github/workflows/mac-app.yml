@@ -67,7 +67,7 @@ jobs:
           cat "$DMG.sha256"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --prerelease --verify-tag \
-              --title "DesignTrace ${TAG#v} (Mac app, preview)" \
+              --title "DesignTrace ${TAG#v} (preview)" \
               --notes-file ../../packaging/mac/RELEASE-NOTES.md || true
           fi
           # never replaces a file that is already published

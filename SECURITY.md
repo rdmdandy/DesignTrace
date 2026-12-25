@@ -23,8 +23,8 @@ called.
 
 Route A shows a screen served from your own computer at `127.0.0.1`, port
 47615, for as long as the app runs. It answers only requests that carry a key
-made fresh at every start (known to the Mac app's own window, or printed in
-your terminal), only on that exact address, and only JSON requests, so another
+made fresh at every start (known to the Mac app's own window or the Windows
+icon, or printed in your terminal), only on that exact address, and only JSON requests, so another
 web page cannot drive it. Without the key it says only that it is running and
 which version. Google's answer to the sign-in is checked against a one-time
 value (state) and a code challenge (PKCE).
@@ -48,6 +48,27 @@ value (state) and a code challenge (PKCE).
   ("Checkout: 2 new comments"), never comment text or tokens, and starts
   fresh every time the app opens.
 - It does not update itself and does not check for updates.
+
+## The Windows download
+
+- The zip contains this repo's `core/` and `cli/` folders, `DesignTrace.bat`,
+  one PowerShell script (`packaging/windows/tray.ps1`, readable in Notepad)
+  and `node.exe` downloaded from nodejs.org during the build and checked
+  against its published checksum. Built in the open by
+  `.github/workflows/windows-app.yml`; build it yourself with
+  `packaging\windows\build.ps1`.
+- Nothing is installed: no service, no scheduled task, no registry entry. The
+  icon is a PowerShell window you cannot see, started with
+  `-ExecutionPolicy Bypass` for that one script only; your computer's policy
+  is not changed.
+- It is not code-signed, so Windows may ask before running a downloaded file.
+  Download it only from this repo's Releases page and compare the `.sha256`
+  file if you want to be sure.
+- "Start when I log in" writes one file, `DesignTrace.cmd`, in your Startup
+  folder (`shell:startup`), and unticking it deletes that file.
+- Its log, `%LOCALAPPDATA%\DesignTrace\DesignTrace.log`, holds file names and
+  counts, never comment text or tokens.
+- If the icon's process ends for any reason, the engine stops with it.
 
 ## Your Figma token and Google sign-in
 

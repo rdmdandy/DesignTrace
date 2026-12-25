@@ -1,6 +1,6 @@
 {
   "name": "designtrace",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Remember why a design changed: records Figma comment threads into a spreadsheet timeline. No AI, no dependencies.",
   "license": "MIT",
   "private": true,

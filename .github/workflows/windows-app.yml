@@ -1,0 +1,63 @@
+name: Windows app
+
+# Builds the Windows download (a zip with DesignTrace and Node.js inside),
+# starts it on a real Windows machine to check that the icon, its menu, start
+# at login and Quit work, and keeps the zip. Runs for pull requests that touch
+# the app, and for version tags.
+#
+# Pushing a tag like v0.3.3 also attaches the zip to the GitHub pre-release for
+# that tag. To add it to an existing release, run this workflow by hand
+# (Actions > Windows app > Run workflow) and give the tag.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['packaging/**', 'cli/**', 'core/**', 'DesignTrace.bat', '.github/workflows/windows-app.yml']
+  workflow_dispatch:
+    inputs:
+      attach_to:
+        description: 'Release tag to attach the zip to, for example v0.3.3 (leave empty to only build)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\build.ps1
+      - name: Start it and check it
+        shell: powershell
+        timeout-minutes: 5
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\smoke-test.ps1 build\windows\DesignTrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesignTrace-windows
+          path: build/windows/*.zip
+          if-no-files-found: error
+      - name: Attach to the pre-release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.attach_to != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.attach_to || github.ref_name }}
+        run: |
+          cd build/windows
+          ZIP="$(ls *.zip)"
+          sha256sum "$ZIP" > "$ZIP.sha256"
+          cat "$ZIP.sha256"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --verify-tag \
+              --title "DesignTrace ${TAG#v} (preview)" \
+              --notes-file ../../packaging/mac/RELEASE-NOTES.md || true
+          fi
+          # never replaces a file that is already published
+          gh release upload "$TAG" "$ZIP" "$ZIP.sha256" || echo "This zip is already attached to $TAG."

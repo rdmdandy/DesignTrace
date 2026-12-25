@@ -1,0 +1,20 @@
+DesignTrace for Windows
+=======================
+
+1. Double-click DesignTrace.bat.
+   Windows may ask "Do you want to run this file?" or show "Windows protected your PC"
+   because the file was downloaded: choose Run, or More info > Run anyway.
+2. A small blue speech-bubble icon appears near the clock (click the small arrow there if
+   you do not see it; you can drag the icon out next to the clock). Your browser opens
+   the DesignTrace screen: follow the four steps, once.
+
+After that:
+- Click the icon to open DesignTrace (settings, your Figma files, their Google Sheets).
+- Right-click the icon for the menu: open a sheet, Turn off / Turn on, Sync now,
+  Start when I log in, Quit.
+- Quit stops everything. Nothing keeps running in the background and nothing is installed.
+  To remove DesignTrace, untick "Start when I log in", quit, and delete this folder.
+  Your sign-ins are in the folder .designtrace in your user folder; delete it too if you like.
+
+Node.js is included (node.exe, see node-LICENSE.txt). Nothing else is needed.
+More: https://github.com/rdmdandy/DesignTrace

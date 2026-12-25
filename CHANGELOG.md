@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `DesignTrace.bat` and `DesignTrace.command`: double-click starters, so one
+  download works on Windows and Mac (needs Node.js).
+- Mac build: the two kinds of Mac are published independently.
+
 ## 0.3.1 - 2026-12-25
 
 - **Safer when a sync is cut short.** The Log is now written first and the

@@ -65,14 +65,16 @@ Security > Open Anyway**. See [packaging/mac/README.md](packaging/mac/README.md)
 
 ![The DesignTrace Mac app: a window with the four set-up steps, and its icon in the menu bar](docs/images/mac-app.png)
 
-**On Windows or Linux, or without the app:** install [Node.js](https://nodejs.org)
-20 or newer, download this repo, and run:
+**One download for Windows and Mac, no installer:** install
+[Node.js](https://nodejs.org) once (the LTS version), then download this repo
+(**Code > Download ZIP**), unzip it, and double-click:
 
-```bash
-node cli/designtrace.js
-```
+- `DesignTrace.bat` on Windows
+- `DesignTrace.command` on a Mac (the first time: right-click > Open)
 
-It is the same screen, shown in your browser. A Windows app is planned.
+It is the same app with the same screen, shown in your browser. A small
+window stays open while it runs; close it to stop. In a terminal the same
+thing is `node cli/designtrace.js`.
 
 The screen walks you through four steps and ticks each one off:
 

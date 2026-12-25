@@ -16,12 +16,13 @@ Checkout / Payment / Card form   [Focus]
 
 - **No AI needed.** It uses Figma's normal REST API. No LLM, no tokens, no cost.
 - **Nothing to install for reviewers.** They keep commenting in Figma as usual.
-- **No dependencies.** One script for Google Sheets, or plain Node on Mac / Windows / Linux.
+- **No dependencies.** Plain Node on Mac / Windows / Linux, or one script inside a Google Sheet.
+- **Nothing passes through us.** No DesignTrace server, no shared app, no analytics.
 - **Open source**, MIT licence. Not affiliated with Figma.
 
-> Status: v0.1.0, an early release. The logic is covered by 34 automated tests,
-> including stress runs and a simulated Google Sheet. If something behaves
-> differently on your real sheet, please open an issue.
+> Status: v0.2.0, an early release. The logic is covered by 41 automated tests,
+> including stress runs and simulated Google and Figma services. If something
+> behaves differently with your real accounts, please open an issue.
 
 ## Try it in 10 seconds (made-up data, no accounts)
 
@@ -35,14 +36,48 @@ You need [Node.js](https://nodejs.org) 20 or newer. There is no `npm install` st
 
 ## Pick how to run it
 
-| | A. Inside a Google Sheet | B. In the terminal |
-|---|---|---|
-| Best for | Teams. One sheet per Figma file. | People who cannot or do not want to use Google. |
-| Keeps syncing when your laptop is off | Yes, it runs on Google's servers | No, only while it is running |
-| Where you file comments | In the sheet | In `Inbox.csv` (Excel, Numbers) |
-| Needs | A Google account | Node.js 20+ |
+| | A. Automatic | B. Script inside the sheet | C. Files only |
+|---|---|---|---|
+| Set-up | One guided page, four steps, once | Paste a script into each sheet | One command |
+| Creates and fills the sheet for you | Yes | No, you make it | No sheet, CSV files |
+| Keeps syncing when your computer is off | No | Yes, it runs on Google's servers | No |
+| Needs | Node.js, a Google account, your own Google client | A Google account | Node.js |
 
-### A. Google Sheet (recommended)
+All three share the same logic and produce the same tabs.
+
+### A. Automatic (recommended)
+
+The hard part is done once, step by step, on a page that opens in your browser.
+After that every comment is recorded by itself.
+
+```bash
+node cli/designtrace.js
+```
+
+The page walks you through four steps and ticks each one off:
+
+1. **Your Google client.** You create your own in Google Cloud (about 10
+   minutes, once; a whole company can share one). See
+   [docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md).
+2. **Allow access to Google Sheets.** One "Sign in with Google" click. The only
+   permission asked for covers sheets DesignTrace creates itself. It cannot
+   open anything else in your Drive.
+3. **Your Figma token** (see below).
+4. **The Figma file link.** A new Google Sheet is created, formatted and filled.
+
+Then leave the terminal window open. It checks Figma every 10 minutes. If you
+close it or go offline nothing is lost: start it again and it catches up. Run
+`node cli/designtrace.js setup` to connect another Figma file; each file gets
+its own sheet.
+
+Nothing passes through anyone else: the page runs on your computer, your
+tokens stay in `~/.designtrace`, and the comments go from Figma straight to
+your own sheet.
+
+### B. Script inside the sheet
+
+Use this when the sheet should keep syncing with every computer switched off,
+or when you cannot run Node.
 
 1. Make a new Google Sheet. Use one sheet per Figma file.
 2. In the sheet: **Extensions > Apps Script**. Delete the sample code, paste the
@@ -55,7 +90,7 @@ You need [Node.js](https://nodejs.org) 20 or newer. There is no `npm install` st
 
 The sheet now checks Figma every 10 minutes and every time it is opened.
 
-### B. Terminal (macOS, Windows, Linux)
+### C. Files only (no Google)
 
 ```bash
 # macOS / Linux
@@ -71,14 +106,14 @@ node cli/sync.js "https://www.figma.com/design/XXXX/Your-file" --watch 10
 
 The record and one CSV per tab are written to `data/<file key>/`. Open
 `Inbox.csv`, fill in the Function / version / note columns, save and close it.
-The next sync merges your edits. Leave out `--watch` for a single sync.
+The next sync merges your edits.
 
 ### With Claude Code or Codex (optional)
 
 Open this folder in Claude Code or Codex and say "set up DesignTrace for me".
-[`AGENTS.md`](AGENTS.md) tells the agent what to do. The agent is only used for
-set-up; the sync itself never calls an LLM. Do not paste your Figma token into
-the chat: the agent will ask you to type it into your own terminal or sheet.
+[`AGENTS.md`](AGENTS.md) tells the agent what to do. The agent starts the
+set-up page and you do the sign-ins in your browser, so your Figma token and
+Google sign-in never pass through the chat. The sync itself never calls an LLM.
 
 ### Getting a Figma token
 
@@ -92,7 +127,7 @@ In Figma: **Settings > Security > Personal access tokens > Generate new token**.
 
 DesignTrace only reads. It never changes or resolves anything in Figma. Figma
 tokens expire, so when the sync reports "Figma refused the token", make a new
-one and run Set up again.
+one and run set-up again.
 
 ## How you use it
 
@@ -145,7 +180,7 @@ A typical day:
 | Thread resolved or reopened | Status changes; both are written to the Log. |
 | Comment edited | The new text is shown; the old text is kept in the Log. |
 | Comment deleted in Figma | Kept, marked "Deleted in Figma". |
-| Your laptop is off / you are offline | Sheet mode keeps running. Terminal mode catches up on the next run, because Figma still has the comments. |
+| Your computer is off / you are offline | Route B keeps running on Google's servers. Routes A and C catch up on the next run, because Figma still has the comments. |
 | Figma is down, the token expired, a rate limit | The record is left untouched, the problem is shown, the next sync retries. |
 | You sort or filter the sheet | Safe. Rows are found by Thread ID. |
 
@@ -177,10 +212,13 @@ Limits you should know:
 
 - Your comments go from Figma to your own sheet or your own disk. There is no
   DesignTrace server, no analytics and no AI.
-- Sheet mode: the token is stored in your Google account's private script
+- Route A: the Figma token and Google sign-in are stored in `~/.designtrace`
+  on your computer, readable only by your user account. Google is asked only
+  for access to sheets DesignTrace creates.
+- Route B: the token is stored in your Google account's private script
   properties. Other editors of the sheet cannot read it.
-- Terminal mode: the token is read from an environment variable or typed at
-  start. It is never written to disk.
+- Route C: the token is read from an environment variable or typed at start.
+  It is never written to disk.
 - Comment text that looks like a spreadsheet formula is stored as plain text.
 
 See [SECURITY.md](SECURITY.md).
@@ -196,7 +234,7 @@ summary on top of the recorded history is a possible later addition.
 
 - Local mini app (React) on top of the same core, for people who want more
   than a spreadsheet.
-- Google Sheets sync from the terminal runner.
+- Start automatically when the computer starts.
 - Optional AI summaries, off by default.
 - A public template sheet, so set-up is "make a copy".
 
@@ -207,7 +245,7 @@ The whole product is one pure function, `fhPlanSync`, in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```bash
-node --test            # 34 tests, about 10 seconds, no network
+node --test            # 41 tests, about 10 seconds, no network
 node scripts/build.js  # rebuild google-sheet/Code.gs after changing core or glue
 ```
 

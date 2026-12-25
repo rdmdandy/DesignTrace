@@ -197,6 +197,6 @@ async function main() {
   }
 }
 
-module.exports = { runOnce, parseCsv, parseArgs };
+module.exports = { runOnce, parseCsv, parseArgs, fetchFigma, figmaGet };
 
 if (require.main === module) main().catch((e) => { console.error(e.message); process.exitCode = 1; });

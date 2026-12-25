@@ -21,9 +21,11 @@ requests that add one will be asked to justify it.
 | `core/core.js` | All the logic. Pure functions. Start here. |
 | `apps-script/glue.js` | Google Sheet adapter: menu, triggers, read tabs, apply writes. |
 | `google-sheet/Code.gs` | Generated: core + glue. This is what users paste. Never edit by hand. |
-| `cli/sync.js` | Terminal adapter. `cli/workbook.js` is its JSON-file workbook. |
+| `cli/designtrace.js` | Automatic route: set-up page server, then the sync loop into Google Sheets. |
+| `cli/google.js` | Google sign-in and the Sheets API adapter. `cli/setup-page.js` is the page; `cli/config.js` is `~/.designtrace`. |
+| `cli/sync.js` | Files-only adapter. `cli/workbook.js` is its JSON-file workbook. |
 | `cli/demo.js`, `sample/scenario.js` | Made-up review used by the demo and tests. |
-| `test/` | `core`, `stress`, `apps-script` (simulated Sheet), `terminal`. |
+| `test/` | `core`, `stress`, `apps-script` (simulated Sheet), `automatic` (simulated Google and Figma), `terminal`. |
 | `docs/ARCHITECTURE.md` | How it fits together. |
 
 ## Rules
@@ -68,6 +70,6 @@ Say in your pull request that you did this, and on which kind of Google account.
 
 - A public template sheet and a "make a copy" link.
 - Sheets conditional formatting: grey for resolved, bold for version rows.
-- `cli/`: write to Google Sheets through the REST API.
+- Start route A automatically at login (launchd on macOS, Task Scheduler on Windows).
 - A local mini app on top of `fhPlanSync` and `cli/workbook.js`.
 - FigJam support, after checking how its comments behave.

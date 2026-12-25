@@ -32,8 +32,19 @@ workbook up to date. Three kinds of op exist:
 | `replace` | Clear a tab's body and write these rows |
 
 An adapter only has to read tabs, fetch from Figma, and apply ops. That is why
-the Google Sheet and the terminal share all behaviour, and why a new runtime
-(a local mini app, the Sheets REST API, Notion) is a small job.
+every route shares all behaviour, and why a new runtime (a local mini app,
+Notion) is a small job. There are three adapters today:
+
+| Route | Adapter | Workbook |
+|---|---|---|
+| A. Automatic | `cli/designtrace.js` + `cli/google.js` | A Google Sheet, through the Sheets REST API (values written as RAW) |
+| B. Script inside the sheet | `apps-script/glue.js` | The sheet the script is bound to |
+| C. Files only | `cli/sync.js` + `cli/workbook.js` | `data/<key>/workbook.json` plus CSV files |
+
+Route A reads the sheet with two requests (tab list and time zone, then all
+six tabs in one `values:batchGet`) and writes nothing on a quiet heartbeat.
+Dates a person typed arrive as Sheets day numbers in the sheet's own time
+zone and are turned into local `YYYY-MM-DD HH:mm` text before the core sees them.
 
 ## The workbook is the database
 

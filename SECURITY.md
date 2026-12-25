@@ -4,23 +4,43 @@
 
 - **Figma:** read-only calls to `api.figma.com` for the one file you connect:
   comments, version list, and frame names. It never writes to Figma.
-- **Google Sheet mode:** the script is limited to the sheet it is pasted into
-  (`@OnlyCurrentDoc`). It asks for permission to edit that sheet, to call an
-  external service (Figma), and to create its own timed triggers.
-- **Terminal mode:** it reads and writes only inside its `data/` folder (or the
-  folder you pass with `--out`).
+- **Route A (automatic):** it signs in to Google with a client you created
+  yourself and asks for one permission, `drive.file`: it can create sheets and
+  edit the sheets it created, and cannot see any other file. It stores its
+  settings in `~/.designtrace`.
+- **Route B (script inside the sheet):** the script is limited to the sheet it
+  is pasted into (`@OnlyCurrentDoc`). It asks for permission to edit that
+  sheet, to call an external service (Figma), and to create its own timed
+  triggers.
+- **Route C (files only):** it reads and writes only inside its `data/` folder
+  (or the folder you pass with `--out`).
 
-There is no DesignTrace server. No data is sent anywhere else, and no AI model
-is called.
+There is no DesignTrace server and no shared DesignTrace app at Google or
+Figma. No data is sent anywhere else, no usage is reported, and no AI model is
+called.
 
-## Your Figma token
+## The set-up page
 
-- Sheet mode: stored in the Apps Script *user* properties of the person who
+Route A opens a page served from your own computer at `127.0.0.1` on a random
+port. It answers only requests that carry the one-time key printed in the
+terminal, only on that exact address, and only JSON requests, so another web
+page cannot drive it. Google's answer to the sign-in is checked against a
+one-time value (state) and a code challenge (PKCE). The page closes when
+set-up ends.
+
+## Your Figma token and Google sign-in
+
+- Route A: stored in `~/.designtrace/credentials.json`, created so that only
+  your user account can read it. They are not encrypted on disk, the same as
+  other command-line tools. Delete the folder to remove them.
+- Route B: stored in the Apps Script *user* properties of the person who
   ran Set up. Other editors of the sheet cannot read it. The timed trigger runs
   as that person. "Disconnect" deletes it.
-- Terminal mode: taken from the `FIGMA_TOKEN` environment variable or typed at
+- Route C: taken from the `FIGMA_TOKEN` environment variable or typed at
   start. It is never written to disk.
 - Give the token only the read scopes listed in the README, and set an expiry.
+- A Figma token is not limited to one file: it can read comments on every file
+  your account can open. DesignTrace only requests the files you connect.
 
 ## Things to know before using it at work
 

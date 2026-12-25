@@ -8,15 +8,19 @@ to run. Your job is set-up or code changes, and to use as few tokens as you can.
 1. Check Node: `node -v` must be 20 or newer. There is nothing to install.
 2. Run `node cli/demo.js` once to confirm the folder works. Do not paste its
    whole output back; one line is enough.
-3. Ask one question: Google Sheet (keeps syncing when the laptop is off) or
-   terminal (no Google account).
-4. **Never ask for the Figma token in chat, and never read, print or store it.**
-   The user types it into their own terminal or into the sheet's dialog.
-5. Google Sheet: give the user the five steps from README section "A. Google
-   Sheet". They do them in the browser; `google-sheet/Code.gs` is the file to paste.
-6. Terminal: tell the user to run, in their own terminal,
-   `node cli/sync.js "<figma link>" --watch 10` after setting `FIGMA_TOKEN`
-   (README section B has the macOS and Windows forms).
+3. Default to route A (automatic). Offer route B (script inside the sheet) only
+   if the sheet must keep syncing with every computer off, and route C (files
+   only) if the user has no Google account. The README describes all three.
+4. **Never ask for the Figma token, the Google client JSON or any sign-in in
+   chat, and never read, print or copy the files in `~/.designtrace`.** The
+   user enters them on the set-up page in their own browser.
+5. Route A: tell the user to run `node cli/designtrace.js` in their own
+   terminal window, so it keeps running after you stop. It opens the set-up
+   page. Point them at `docs/GOOGLE-SETUP.md` for step 1 of that page, which is
+   the only slow part. If you must start it yourself, set
+   `DESIGNTRACE_NO_BROWSER=1` and give the user the printed link, without
+   repeating the link's key anywhere else.
+6. To check the result without touching secrets: `node cli/designtrace.js status`.
 7. Stop. The sync runs by itself from here. Do not poll it or stay in a loop.
 
 ## If the user asks you to change the code
@@ -25,7 +29,9 @@ to run. Your job is set-up or code changes, and to use as few tokens as you can.
   Node or Google APIs, no `import` / `export`, no optional chaining. Every
   top-level name starts with `fh` or `FH`. It runs unchanged in Apps Script.
 - `apps-script/glue.js` and `cli/` only read tabs, call Figma and apply the
-  writes the core returns. Keep logic out of them.
+  writes the core returns. Keep logic out of them. `cli/google.js` is the
+  Google Sheets adapter; it must keep asking for the `drive.file` scope only
+  and keep writing values as RAW.
 - No dependencies. Do not add a `node_modules` folder.
 - After any change to `core/` or `apps-script/`: `node scripts/build.js`, then
   `node --test`. Both must pass; the build output is committed.

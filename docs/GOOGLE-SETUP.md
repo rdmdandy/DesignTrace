@@ -8,7 +8,7 @@ does not ship one. You create your own, which means:
 - your IT team can see and control exactly what was created
 - one client can be shared by a whole team or company
 
-This takes about 10 minutes and is done once. The set-up page links to each
+This takes about 10 minutes and is done once. The app screen links to each
 screen. Google renames these screens from time to time, so the wording below
 may differ slightly from what you see.
 
@@ -32,11 +32,11 @@ may differ slightly from what you see.
    press Create client, choose the type **Desktop app**, and create it.
 5. **Download the JSON.** Press the download button next to the new client.
    Open the file in a text editor, copy everything, and paste it into step 1 of
-   the DesignTrace set-up page. It starts with `{"installed":{"client_id":`.
+   the DesignTrace screen. It starts with `{"installed":{"client_id":`.
 
 ## What you will see when you sign in
 
-Step 2 of the set-up page sends you to Google. Google shows the app name you
+Step 2 of the DesignTrace screen sends you to Google. Google shows the app name you
 chose and one permission:
 
 > See, edit, create, and delete only the specific Google Drive files you use
@@ -79,6 +79,6 @@ To disconnect: delete that folder, and remove the app at
 |---|---|
 | "This is not a Google OAuth client file" | Paste the whole downloaded file, from `{` to `}`. It must be a Desktop app client. |
 | Google shows "Access blocked" or "Error 403: access_denied" | The app is External and still in Testing, and your account is not a test user. Press Publish app (step 3). |
-| "Your Google sign-in has expired or was removed" | Run `node cli/designtrace.js setup` and sign in again. If this happens every week, the app is still in Testing. |
+| "Your Google sign-in has expired or was removed" | In DesignTrace choose **sign in again** (under Settings) and sign in. If this happens every week, the app is still in Testing. |
 | "Google Sheets API has not been used in project…" | Step 2 was skipped, or done in a different project. |
 | "Google cannot find this sheet" | The sheet was deleted. Remove its entry from `config.json` and add the Figma file again. |

@@ -13,11 +13,12 @@ to run. Your job is set-up or code changes, and to use as few tokens as you can.
    only) if the user has no Google account. The README describes all three.
 4. **Never ask for the Figma token, the Google client JSON or any sign-in in
    chat, and never read, print or copy the files in `~/.designtrace`.** The
-   user enters them on the set-up page in their own browser.
-5. Route A: tell the user to run `node cli/designtrace.js` in their own
-   terminal window, so it keeps running after you stop. It opens the set-up
-   page. Point them at `docs/GOOGLE-SETUP.md` for step 1 of that page, which is
-   the only slow part. If you must start it yourself, set
+   user enters them on the app screen in their own browser.
+5. Route A: on a Mac, point the user at the app on the Releases page. Otherwise
+   tell them to run `node cli/designtrace.js` in their own terminal window, so
+   it keeps running after you stop. It opens the app screen. Point them at
+   `docs/GOOGLE-SETUP.md` for step 1 of that screen, which is the only slow
+   part. If you must start it yourself, set
    `DESIGNTRACE_NO_BROWSER=1` and give the user the printed link, without
    repeating the link's key anywhere else.
 6. To check the result without touching secrets: `node cli/designtrace.js status`.

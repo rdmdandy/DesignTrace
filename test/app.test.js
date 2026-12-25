@@ -1,0 +1,186 @@
+/**
+ * The mini app (0.3): the engine behind the Mac app and `node cli/designtrace.js`.
+ * One screen, background syncing, settings, start at login. Google and Figma are
+ * simulated (sample/fake-world.js); the server and the loop are the real code.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const vm = require('vm');
+const dt = require('../cli/designtrace.js');
+const { startApp, DEFAULT_PORT } = require('../cli/app.js');
+const { autostart, macAutostart } = require('../cli/autostart.js');
+const page = require('../cli/app-page.js');
+const scenario = require('../sample/scenario.js');
+const { CLIENT, LINK, fakeWorld, freshConfig, browser } = require('../sample/fake-world.js');
+
+async function connect(w, b) {
+  await b.post('/api/client', { json: JSON.stringify(CLIENT) });
+  const ask = new URL((await b.get('/google-start')).headers.get('location'));
+  w.codes['code-1'] = { challenge: ask.searchParams.get('code_challenge'), redirect: ask.searchParams.get('redirect_uri') };
+  const back = await fetch(ask.searchParams.get('redirect_uri') + '/?code=code-1&state=' + ask.searchParams.get('state'), { redirect: 'manual' });
+  await b.post('/api/token', { token: 'figd_good' });
+  return back;
+}
+
+test('app: set up once, then it records in the background and the screen shows it', async (t) => {
+  const w = fakeWorld(), cfg = freshConfig();
+  const lines = [];
+  const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, unref: true, log: (l) => lines.push(l) });
+  t.after(() => app.close());
+  const b = browser(app.url);
+  let st = await b.state();
+  assert.deepEqual([st.client, st.google, st.figma, st.files.length, st.native, st.startAtLogin], [false, false, false, 0, false, null]);
+
+  const back = await connect(w, b);
+  assert.equal(back.headers.get('location'), '/?k=' + b.key, 'in a browser, Google sign-in comes back to the screen');
+  const added = await b.post('/api/add', { link: LINK });
+  assert.equal(added.summary, '4 new comments');
+
+  st = await b.state();
+  assert.equal(st.files.length, 1);
+  const f = st.files[0];
+  assert.equal(f.name, 'Checkout redesign');
+  assert.equal(f.figmaUrl, 'https://www.figma.com/design/' + scenario.FILE_KEY + '/Checkout-redesign', 'the link back to Figma, without the node part');
+  assert.match(f.sheetUrl, /^https:\/\/docs\.google\.com\/spreadsheets\/d\/sheet1/);
+  assert.deepEqual([f.threads, f.open, f.problem], [4, 4, '']);
+  assert.ok(f.at, 'when it was last synced');
+
+  /* the 2:30pm comments arrive in Figma; the next round picks them up */
+  w.figma = scenario.syncs[1].figma;
+  assert.deepEqual(await b.post('/api/sync', {}), {});
+  st = await b.state();
+  assert.equal(st.files[0].summary, '1 new comment, 3 new replies, 2 resolved, 1 edited');
+  assert.deepEqual([st.files[0].threads, st.files[0].open], [5, 3]);
+  assert.ok(lines.some((l) => /Checkout redesign: 1 new comment/.test(l)));
+
+  /* Figma goes away: the screen says so, the sheet keeps what it has, and it recovers */
+  w.figmaFail = 500;
+  await b.post('/api/sync', {});
+  st = await b.state();
+  assert.ok(st.files[0].problem, 'the problem is shown');
+  assert.equal(st.files[0].threads, 5, 'the last known counts stay');
+  w.figmaFail = 0;
+  await b.post('/api/sync', {});
+  assert.equal((await b.state()).files[0].problem, '');
+
+});
+
+test('app: settings, remove a file, sign in again', async (t) => {
+  const w = fakeWorld(), cfg = freshConfig();
+  const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, unref: true });
+  t.after(() => app.close());
+  const b = browser(app.url);
+  await connect(w, b);
+  await b.post('/api/add', { link: LINK });
+  const id = cfg.settings.files[0].sheetId;
+
+  assert.match((await b.post('/api/settings', { interval: 1 })).error, /5, 10, 15, 30 or 60/);
+  await b.post('/api/settings', { interval: 30 });
+  assert.equal(cfg.settings.interval, 30);
+  assert.equal(w.cell(id, 'Inbox', 2, 2), '2026-03-04 Wed');
+  await b.post('/api/settings', { bucket: 'week' });
+  await b.post('/api/sync', {});
+  assert.equal((await b.state()).bucket, 'week');
+  assert.equal(w.cell(id, 'Inbox', 2, 2), '2026-W10', 'grouping by week reaches the sheet');
+  assert.match((await b.post('/api/settings', { startAtLogin: true })).error, /only offered in the Mac app/);
+
+  await b.post('/api/disconnect', { what: 'google' });
+  let st = await b.state();
+  assert.deepEqual([st.client, st.google, st.figma], [true, false, true]);
+  await b.post('/api/sync', {});
+  assert.equal(w.body(id, 'Inbox').length, 4, 'nothing is touched while signed out');
+
+  await b.post('/api/remove', { key: scenario.FILE_KEY });
+  st = await b.state();
+  assert.equal(st.files.length, 0);
+  assert.ok(w.books[id], 'the sheet itself is kept');
+});
+
+test('app: the menu-bar icon can ask without a key only whether it is alive', async (t) => {
+  const w = fakeWorld(), cfg = freshConfig();
+  const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, loop: false, native: true, key: 'k'.repeat(30) });
+  t.after(() => app.close());
+  const b = browser(app.url);
+  assert.equal(b.key, 'k'.repeat(30));
+  const health = await (await fetch(b.base.origin + '/api/health')).json();
+  assert.deepEqual(Object.keys(health).sort(), ['app', 'ok', 'version']);
+  assert.equal(health.app, 'designtrace');
+  assert.equal((await fetch(b.base.origin + '/api/state')).status, 403);
+
+  /* in the Mac app, Google sign-in happens in the normal browser and ends on a plain page */
+  const back = await connect(w, b);
+  assert.equal(back.headers.get('location'), '/signed-in');
+  const done = await (await fetch(b.base.origin + '/signed-in')).text();
+  assert.match(done, /Signed in/);
+  assert.ok(!done.includes(b.key), 'the page shown in the normal browser does not carry the key');
+  assert.equal((await b.state()).native, true);
+
+  /* a cancelled sign-in: the menu-bar icon looking at the state does not swallow the message */
+  const ask = new URL((await b.get('/google-start')).headers.get('location'));
+  await fetch(b.base.origin + '/?state=' + ask.searchParams.get('state') + '&error=access_denied', { redirect: 'manual' });
+  assert.match((await (await b.get('/api/state?peek=1')).json()).error, /cancelled/);
+  assert.match((await b.state()).error, /cancelled/);
+  assert.equal((await b.state()).error, null, 'shown once');
+});
+
+test('app: only one at a time on this computer', async (t) => {
+  const w = fakeWorld();
+  const first = await startApp(freshConfig(), dt.engine, { fetchImpl: w.fetch, port: 0, loop: false });
+  t.after(() => first.close());
+  await assert.rejects(startApp(freshConfig(), dt.engine, { fetchImpl: w.fetch, port: first.port, loop: false }), /already running/);
+  await first.close();
+  assert.ok(DEFAULT_PORT > 1024 && DEFAULT_PORT < 65536);
+});
+
+test('app: start at login is a single file that can be turned off again', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'designtrace-agents-'));
+  const a = macAutostart('/Applications/Design & Trace.app', dir);
+  assert.equal(a.enabled(), false);
+  a.set(true);
+  assert.deepEqual(fs.readdirSync(dir), ['io.github.rdmdandy.designtrace.plist']);
+  const plist = fs.readFileSync(a.file, 'utf8');
+  assert.match(plist, /<string>\/Applications\/Design &amp; Trace\.app<\/string>/);
+  assert.match(plist, /<string>--hidden<\/string>/);
+  assert.match(plist, /<key>RunAtLoad<\/key><true\/>/);
+  assert.equal(a.enabled(), true);
+
+  /* the app was moved: the login item follows it */
+  const moved = macAutostart('/Users/someone/Applications/DesignTrace.app', dir);
+  moved.refresh();
+  assert.match(fs.readFileSync(a.file, 'utf8'), /\/Users\/someone\/Applications\/DesignTrace\.app/);
+  a.set(false);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  a.set(false);
+
+  /* opened straight from the download: macOS runs a temporary copy, so do not point the login item at it */
+  const temp = macAutostart('/private/var/folders/x/T/AppTranslocation/ABC/d/DesignTrace.app', dir);
+  assert.throws(() => temp.set(true), /Applications folder/);
+  assert.throws(() => macAutostart('/Volumes/DesignTrace/DesignTrace.app', dir).set(true), /Applications folder/);
+  assert.deepEqual(fs.readdirSync(dir), []);
+
+  assert.equal(autostart({}, 'darwin'), null, 'only offered inside the Mac app');
+  assert.equal(autostart({ DESIGNTRACE_APP_PATH: 'C:/x' }, 'win32'), null);
+
+  /* and through the screen */
+  const w = fakeWorld(), cfg = freshConfig();
+  const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, loop: false, autostart: a });
+  t.after(() => app.close());
+  const b = browser(app.url);
+  assert.equal((await b.state()).startAtLogin, false);
+  assert.deepEqual(await b.post('/api/settings', { startAtLogin: true }), {});
+  assert.equal((await b.state()).startAtLogin, true);
+  await b.post('/api/settings', { startAtLogin: false });
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test('app screen: the script in the page is valid and nothing in it is filled in from data', () => {
+  const html = page('a'.repeat(36));
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 1);
+  assert.doesNotThrow(() => new vm.Script(scripts[0]));
+  assert.ok(!/innerHTML\s*=\s*[^';]*\b(f|st|r)\./.test(scripts[0]), 'file names and messages go in as text, never as HTML');
+  assert.ok(!/https?:\/\/(?!console\.cloud\.google\.com|www\.figma\.com)[a-z]/.test(html.replace(/http:\/\/127\.0\.0\.1/g, '')), 'no outside addresses except the Google console links and the Figma example');
+});

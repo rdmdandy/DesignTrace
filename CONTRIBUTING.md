@@ -21,8 +21,10 @@ requests that add one will be asked to justify it.
 | `core/core.js` | All the logic. Pure functions. Start here. |
 | `apps-script/glue.js` | Google Sheet adapter: menu, triggers, read tabs, apply writes. |
 | `google-sheet/Code.gs` | Generated: core + glue. This is what users paste. Never edit by hand. |
-| `cli/designtrace.js` | Automatic route: set-up page server, then the sync loop into Google Sheets. |
-| `cli/google.js` | Google sign-in and the Sheets API adapter. `cli/setup-page.js` is the page; `cli/config.js` is `~/.designtrace`. |
+| `cli/designtrace.js` | The app route: commands, one sync of one file into its Google Sheet, adding a file. |
+| `cli/app.js` | The app engine: a server on 127.0.0.1 for the screen, plus the background sync loop. `cli/app-page.js` is the screen. `cli/autostart.js` is "start at login". |
+| `packaging/mac/` | The Mac app: a small Swift menu-bar program that starts the engine with the Node.js inside the app. Built by `.github/workflows/mac-app.yml`. |
+| `cli/google.js` | Google sign-in and the Sheets API adapter. `cli/config.js` is `~/.designtrace`. `sample/fake-world.js` is the pretend Google and Figma the tests use. |
 | `cli/sync.js` | Files-only adapter. `cli/workbook.js` is its JSON-file workbook. |
 | `cli/demo.js`, `sample/scenario.js` | Made-up review used by the demo and tests. |
 | `test/` | `core`, `stress`, `apps-script` (simulated Sheet), `automatic` (simulated Google and Figma), `terminal`. |
@@ -71,5 +73,5 @@ Say in your pull request that you did this, and on which kind of Google account.
 - A public template sheet and a "make a copy" link.
 - Sheets conditional formatting: grey for resolved, bold for version rows.
 - Start route A automatically at login (launchd on macOS, Task Scheduler on Windows).
-- A local mini app on top of `fhPlanSync` and `cli/workbook.js`.
+- A Windows app like `packaging/mac/` (tray icon, start at login).
 - FigJam support, after checking how its comments behave.

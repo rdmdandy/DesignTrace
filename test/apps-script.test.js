@@ -37,13 +37,18 @@ function makeWorld() {
   const show = (v) => (v instanceof Date ? v.toISOString().slice(0, 16).replace('T', ' ') : v == null ? '' : String(v));
 
   class Sheet {
-    constructor(name) { this.name = name; this.cells = []; this.formats = []; this.maxRows = 100; this.maxCols = 5; this.note = ''; }
+    constructor(name) { this.name = name; this.cells = []; this.formats = []; this.maxRows = 100; this.maxCols = 5; this.note = ''; this.hidden = new Set(); this.group = 0; this.rules = {}; }
     getMaxRows() { return this.maxRows; }
     getMaxColumns() { return this.maxCols; }
     insertRowsAfter(_, n) { this.maxRows += n; }
     insertColumnsAfter(_, n) { this.maxCols += n; }
     setFrozenRows() {}
-    setColumnWidth() {}
+    setColumnWidth(c, w) { if (!(w > 0)) throw new Error('Bad width'); }
+    setHiddenGridlines() {}
+    hideColumns(c) { this.hidden.add(c); }
+    showColumns(c) { this.hidden.delete(c); }
+    getColumnGroupDepth() { return this.group; }
+    getColumnGroup() { if (!this.group) throw new Error('There is no column group'); return { collapse: () => { this.folded = true; } }; }
     getLastRow() {
       for (let r = this.cells.length; r > 0; r--) {
         if ((this.cells[r - 1] || []).some((v) => v !== '' && v != null)) return r;
@@ -79,7 +84,10 @@ function makeWorld() {
         getDisplayValue() { return show(get(row - 1, col - 1)); },
         setNumberFormat(f) { each((r, c2) => { (sheet.formats[r] || (sheet.formats[r] = []))[c2] = f; }); return self; },
         clearContent() { each((r, c2) => { if (sheet.cells[r]) sheet.cells[r][c2] = ''; }); return self; },
-        setNote(n) { sheet.note = n; return self; }
+        setNote(n) { sheet.note = n; (sheet.notes || (sheet.notes = {}))[row + ',' + col] = n; return self; },
+        shiftColumnGroupDepth(n) { sheet.group += n; return self; },
+        setDataValidation() { each((r, c2) => { sheet.rules[(r + 1) + ',' + (c2 + 1)] = true; }); return self; },
+        clearDataValidations() { each((r, c2) => { delete sheet.rules[(r + 1) + ',' + (c2 + 1)]; }); return self; }
       };
       const self = chain(range);
       return self;
@@ -95,7 +103,7 @@ function makeWorld() {
 
   const ss = {
     getSheetByName: (n) => world.sheets.find((s) => s.name === n) || null,
-    insertSheet: (n) => { const s = new Sheet(n); world.sheets.push(s); return s; },
+    insertSheet: (n, at) => { const s = new Sheet(n); world.sheets.splice(at == null ? world.sheets.length : at, 0, s); return s; },
     getSpreadsheetTimeZone: () => 'UTC',
     toast: (m) => world.toasts.push(m)
   };
@@ -172,16 +180,16 @@ function setUp() {
 
 test('set up: tabs, first import, heartbeat', () => {
   const w = setUp();
-  assert.deepEqual(w.sheets.map((s) => s.name), ['Inbox', 'Functions', 'Versions', 'Timeline', 'Log', 'Raw']);
+  assert.deepEqual(w.sheets.map((s) => s.name), ['Start here', 'Inbox', 'Functions', 'Versions', 'Timeline', 'Log', 'Raw']);
   assert.equal(w.tab('Inbox').body().length, 4);
   assert.equal(w.tab('Inbox').cells[0][5], 'Function');
-  assert.deepEqual(w.triggers.map((t) => t.fn + ':' + t.every), ['fhAutoSync:10', 'fhOpenSync:open']);
+  assert.deepEqual(w.triggers.map((t) => t.fn + ':' + t.every), ['fhAutoSync:5', 'fhOpenSync:open']);
   assert.match(w.alerts[0], /Connected/);
   assert.equal(w.userProps.fh_token, 'figd_test_token');
   assert.ok(!JSON.stringify(w.docProps).includes('figd_test_token'), 'the token is not stored where other editors can read it');
   assert.ok(w.fetches.every((f) => f.url.startsWith('https://api.figma.com/v1/files/' + scenario.FILE_KEY)));
   assert.equal(w.tab('Inbox').body()[0][13], 'Card form', 'frame names were looked up');
-  assert.match(w.tab('Inbox').note, /4 new comments/);
+  assert.match(w.tab('Inbox').notes['1,3'], /4 new comments/);
 });
 
 test('a quiet heartbeat makes one Figma call for comments and writes no cells', () => {
@@ -237,7 +245,7 @@ test('Figma problems never damage the sheet', () => {
     assert.equal(w.tab('Inbox').body().length, 4);
     assert.match(w.docProps.fh_status, /PROBLEM/);
   }
-  assert.match(w.tab('Inbox').note, /PROBLEM/);
+  assert.match(w.tab('Inbox').notes['1,3'], /PROBLEM/);
   w.serve(scenario.syncs[1].figma);
   w.run('fhAutoSync');
   assert.equal(w.tab('Inbox').body().length, 5, 'it catches up by itself when Figma is back');
@@ -308,4 +316,35 @@ test('menu: grouping, interval, disconnect, cancelled set-up', () => {
   fresh.run('fhSetup');
   assert.match(fresh.alerts[0], /Only Figma Design/);
   assert.equal(fresh.sheets.length, 0, 'nothing is created when set-up is refused');
+});
+
+test('the look: hidden and folded columns, lists only on filled rows, and a refresh that never touches text', () => {
+  const w = setUp(), inbox = w.tab('Inbox');
+  const lists = () => Object.keys(inbox.rules).filter((k) => k.endsWith(',6')).map((k) => +k.split(',')[0]);
+  assert.deepEqual([...inbox.hidden], [1, 2], 'the id and, while grouping by day, the Bucket column');
+  assert.ok(inbox.folded);
+  assert.deepEqual(lists(), [2, 3, 4, 5]);
+  assert.equal(w.tab('Start here').cells[0][1], 'You don\'t have to fill in anything');
+
+  w.serve(scenario.syncs[1].figma);
+  w.run('fhAutoSync');
+  assert.deepEqual(lists(), [2, 3, 4, 5, 6], 'a new comment gets its list');
+
+  /* a sheet from an older version: arrows on every row, nothing folded, no Start here */
+  for (let r = 2; r <= 100; r++) inbox.rules[r + ',6'] = true;
+  inbox.group = 0; inbox.hidden.clear();
+  w.sheets.splice(0, 1);
+  const before = JSON.stringify(w.sheets.map((s) => s.cells));
+  w.run('fhRefreshLook');
+  assert.deepEqual(lists(), [2, 3, 4, 5, 6]);
+  assert.deepEqual([[...inbox.hidden], inbox.group], [[1, 2], 1]);
+  assert.equal(w.sheets[0].name, 'Start here');
+  assert.equal(JSON.stringify(w.sheets.slice(1).map((s) => s.cells)), before);
+  w.run('fhRefreshLook');
+  assert.equal(inbox.group, 1, 'pressing it twice does not fold twice');
+  assert.equal(w.sheets.length, 7);
+
+  w.prompts = ['week'];
+  w.run('fhChooseBucket');
+  assert.deepEqual([...inbox.hidden], [1], 'the Bucket column shows when it says more than the date');
 });

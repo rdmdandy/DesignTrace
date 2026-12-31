@@ -195,14 +195,14 @@ test('app: start at login is a single file that can be turned off again', async 
 
 test('app screen: the script in the page is valid and nothing in it is filled in from data', () => {
   const html = page('a'.repeat(36));
-  assert.ok(!html.includes('class="native"') && page('a'.repeat(36), true).includes('class="native"'), 'dark, except in the Mac window, which follows the Mac');
+  assert.ok(!html.includes('class="native"') && page('a'.repeat(36), true).includes('class="native"'), 'the app window hides what only a browser can do');
   const ids = new Set([...html.matchAll(/ id="(\w+)"/g)].map((m) => m[1]));
   [...html.matchAll(/\$\('(\w+)'\)/g)].forEach((m) => assert.ok(ids.has(m[1]), 'the script uses #' + m[1] + ', so it must be on the page'));
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   assert.equal(scripts.length, 1);
   assert.doesNotThrow(() => new vm.Script(scripts[0]));
   assert.ok(!/innerHTML\s*=\s*[^';]*\b(f|st|r)\./.test(scripts[0]), 'file names and messages go in as text, never as HTML');
-  assert.ok(!/https?:\/\/(?!console\.cloud\.google\.com|www\.figma\.com|github\.com\/rdmdandy\/DesignTrace(?:#|<|\/blob\/main\/PRIVACY\.md<))[a-z]/.test(html.replace(/http:\/\/127\.0\.0\.1/g, '')), 'no outside addresses except the Google console links, the Figma links and the help, home and privacy page of this project');
+  assert.ok(!/https?:\/\/(?!console\.cloud\.google\.com|www\.figma\.com|github\.com\/rdmdandy\/DesignTrace(?:#|[<\"]|\/blob\/main\/PRIVACY\.md[<\"]))[a-z]/.test(html.replace(/http:\/\/(127\.0\.0\.1|www\.w3\.org\/2000\/svg)/g, '')), 'no outside addresses except the Google console links, the Figma links and the help, home and privacy page of this project');
 });
 
 test('app: off means off, on catches up, and Quit from the screen stops the whole app', async (t) => {
@@ -234,4 +234,116 @@ test('app: off means off, on catches up, and Quit from the screen stops the whol
   assert.deepEqual(await b.post('/api/quit', {}), {});
   await app.done;
   assert.equal(quits, 1);
+});
+
+test('app: one Drive folder for the sheets; new ones go in, older ones move when asked', async (t) => {
+  const w = fakeWorld(), cfg = freshConfig();
+  const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, unref: true });
+  t.after(() => app.close());
+  const b = browser(app.url);
+  await connect(w, b);
+  await b.post('/api/add', { link: LINK });
+  const first = cfg.settings.files[0].sheetId;
+  assert.equal((await b.state()).folder, null);
+
+  w.driveOff = true;
+  const refused = await b.post('/api/folder', { what: 'create' });
+  assert.match(refused.error, /not switched on/);
+  assert.match(refused.link, /^https:\/\/console\.cloud\.google\.com\/apis\/library\/drive/);
+  w.driveOff = false;
+  assert.deepEqual(await b.post('/api/folder', { what: 'create' }), {});
+  let st = await b.state();
+  assert.equal(st.folder.name, 'DesignTrace');
+  assert.equal(st.toMove, 1);
+  assert.equal(w.books[first].parents, undefined, 'nothing moves until asked');
+
+  await b.post('/api/folder', { what: 'move' });
+  assert.deepEqual(w.books[first].parents, [st.folder.id]);
+  assert.equal((await b.state()).toMove, 0);
+  w.figma = scenario.syncs[1].figma;
+  await b.post('/api/sync', {});
+  assert.equal((await b.state()).files[0].threads, 5, 'a moved sheet keeps recording');
+
+  const second = await b.post('/api/add', { link: 'https://www.figma.com/design/Second000Key/Profile' });
+  assert.deepEqual([w.books[second.sheetId].parents, second.notice], [[st.folder.id], '']);
+  w.folders[st.folder.id].trashed = true;
+  const third = await b.post('/api/add', { link: 'https://www.figma.com/design/Third0000Key/Search' });
+  assert.match(third.notice, /in My Drive, not in the folder/);
+  assert.ok(third.summary, 'a missing folder never stops a file from being recorded');
+  await b.post('/api/folder', { what: 'forget' });
+  assert.equal((await b.state()).folder, null);
+  assert.ok(w.folders[st.folder.id], 'the folder itself is kept');
+});
+
+test('app: "Refresh the look" changes looks, never a value', async (t) => {
+  const w = fakeWorld(), cfg = freshConfig();
+  const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, unref: true });
+  t.after(() => app.close());
+  const b = browser(app.url);
+  await connect(w, b);
+  await b.post('/api/add', { link: LINK });
+  const book = w.books[cfg.settings.files[0].sheetId];
+  /* as an older version left it */
+  delete book.tabs['Start here'];
+  delete book.tabs.Inbox.groups;
+  w.type(book.id, 'Inbox', 2, 9, 'Because of the test on Monday');
+  const before = JSON.stringify(book.tabs, (k, v) => (k === 'groups' ? undefined : v));
+  w.requests.length = 0;
+  assert.deepEqual(await b.post('/api/look', { key: scenario.FILE_KEY }), {});
+  assert.ok(book.tabs['Start here'].cells.length > 10);
+  assert.ok(book.tabs.Inbox.groups);
+  const { 'Start here': start, ...rest } = book.tabs;
+  assert.equal(JSON.stringify(rest, (k, v) => (k === 'groups' ? undefined : v)), before);
+  const kinds = new Set(w.requests.map((r) => Object.keys(r)[0]));
+  assert.deepEqual([...kinds].filter((k) => /delete|update(Cells|Filter)|BasicFilter|Protected/i.test(k)), [], 'filters and protection stay as the person left them');
+  assert.deepEqual(await b.post('/api/look', { key: scenario.FILE_KEY }), {}, 'pressing it twice is fine');
+  assert.match((await b.post('/api/look', { key: 'nope' })).error, /not in the list/);
+});
+
+test('app: replacing the Google client asks first when it would cut off the sheets', async (t) => {
+  const w = fakeWorld(), cfg = freshConfig();
+  const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, unref: true });
+  t.after(() => app.close());
+  const b = browser(app.url);
+  await connect(w, b);
+  await b.post('/api/add', { link: LINK });
+  assert.deepEqual(await b.post('/api/client', { json: JSON.stringify(CLIENT) }), {}, 'the same client again changes nothing');
+  assert.equal((await b.state()).google, true);
+
+  const other = JSON.stringify({ installed: { ...CLIENT.installed, client_id: '99999-other.apps.example' } });
+  assert.match((await b.post('/api/client', { json: other })).confirm, /another Google project/);
+  assert.equal(cfg.googleClient.installed ? cfg.googleClient.installed.client_id : cfg.googleClient.client_id, CLIENT.installed.client_id, 'nothing saved yet');
+  assert.equal((await b.state()).google, true, 'and nothing disconnected');
+  assert.deepEqual(await b.post('/api/client', { json: other, sure: true }), {});
+  assert.equal((await b.state()).google, false, 'a new client needs a new sign-in');
+});
+
+test('app: it says when it checks next; many files are checked slowly, "Sync now" is not', async (t) => {
+  const w = fakeWorld(), cfg = freshConfig();
+  assert.equal(cfg.settings.interval, 5);
+  const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, unref: true, pause: 60000 });
+  t.after(() => app.close());
+  const b = browser(app.url);
+  assert.equal((await b.state()).nextAt, null, 'not before set-up is finished');
+  await connect(w, b);
+  for (const k of ['One00000Key', 'Two00000Key', 'Three000Key']) await b.post('/api/add', { link: 'https://www.figma.com/design/' + k + '/' + k });
+  const wait = new Date((await b.state()).nextAt) - Date.now();
+  assert.ok(wait > 4 * 60000 && wait <= 5 * 60000);
+
+  w.calls.length = 0;
+  const round = app.syncNow(true);                       /* what the timer does: it stops for breath after the first file */
+  while (!w.calls.length || (await b.state()).files.filter((f) => f.summary === 'No changes').length < 1) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(new Set(w.calls.filter((c) => /comments/.test(c))).size, 1);
+  await b.post('/api/sync', {});                         /* a person asks: no waiting */
+  await round;
+  assert.equal(new Set(w.calls.filter((c) => /comments/.test(c))).size, 3);
+});
+
+test('app screen: finished steps open again, and what was filled in is locked until asked', () => {
+  const html = page('a'.repeat(36));
+  for (const n of [1, 2, 3, 4]) assert.match(html, new RegExp('id="t' + n + '" aria-expanded="false" aria-controls="b' + n + '"'));
+  assert.equal((html.match(/Unlock to replace/g) || []).length, 2, 'the Google client and the Figma token');
+  for (const scope of ['file_comments:read', 'file_versions:read', 'file_content:read']) assert.ok(html.includes('<code>' + scope + '</code>'));
+  assert.match(html, /auth\/audience/);
+  assert.match(html, /drive\.googleapis\.com/);
 });

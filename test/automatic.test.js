@@ -66,11 +66,12 @@ test('set-up page: four steps, then the sheet exists and is filled', async () =>
 
   const id = cfg.settings.files[0].sheetId;
   assert.equal(w.books[id].title, 'DesignTrace - Checkout redesign');
-  assert.deepEqual(Object.keys(w.books[id].tabs), ['Inbox', 'Functions', 'Versions', 'Timeline', 'Log', 'Raw']);
+  assert.deepEqual(Object.keys(w.books[id].tabs), ['Start here', 'Inbox', 'Functions', 'Versions', 'Timeline', 'Log', 'Raw']);
   assert.equal(w.cell(id, 'Inbox', 1, 6), 'Function');
   assert.deepEqual([w.cell(id, 'Inbox', 1, 19), w.cell(id, 'Inbox', 1, 20)], ['Area', 'Action']);
-  assert.deepEqual(w.formats.filter((x) => /^setBasicFilter/.test(x)), ['setBasicFilter:100', 'setBasicFilter:103'], 'filter buttons on Inbox and Timeline');
-  assert.equal(w.formats.filter((x) => x === 'setDataValidation').length, 4, 'lists for Function, Area, Action and Focus / Side');
+  assert.deepEqual(w.formats.filter((x) => /^setBasicFilter/.test(x)), ['setBasicFilter:101', 'setBasicFilter:104'], 'filter buttons on Inbox and Timeline');
+  const lists = w.requests.filter((r) => r.setDataValidation).map((r) => r.setDataValidation.range);
+  assert.deepEqual(lists.map((r) => [r.sheetId, r.startColumnIndex, r.startRowIndex, r.endRowIndex]), [[101, 5, 1, 5], [101, 18, 1, 5], [101, 19, 1, 5]], 'lists for Function, Area and Action, only on the four rows that hold a comment');
   assert.equal(w.formats.filter((x) => x === 'addProtectedRange').length, 2, 'an are-you-sure warning on Raw and Log');
   assert.equal(w.body(id, 'Inbox').length, 4);
   assert.equal(w.cell(id, 'Inbox', 2, 14), 'Card form');

@@ -26,9 +26,11 @@
  * top-level name starts with fh/FH, no optional chaining.
  */
 
-var FH_VERSION = '0.3.5';
+var FH_VERSION = '0.4.0';
 
-/* Column layout of every tab. Positions are fixed: do not reorder. */
+/* Column layout of every tab. Positions are fixed: do not reorder.
+   widths, hideCols, foldCols and notes are only looks: both routes apply them when they make a tab,
+   and again when the person asks for "Refresh the look". */
 var FH_SCHEMA = [
   {
     name: 'Inbox',
@@ -40,7 +42,18 @@ var FH_SCHEMA = [
     userCols: [5, 6, 7, 8, 18, 19],
     autoCols: [],
     wide: [4, 8, 11],
-    hideCols: [],
+    widths: [100, 110, 130, 110, 320, 190, 80, 80, 260, 130, 70, 260, 120, 120, 130, 130, 170, 80, 110, 140],
+    hideCols: [0, 1],
+    /* Frame ... Latest change: folded away behind the [+] above the columns */
+    foldCols: [13, 16],
+    notes: {
+      5: 'Optional. Which part of the product is this about? Type a name such as "Checkout" or "Checkout / Card form". Next time, pick it from the list.',
+      6: 'Optional. The version people were looking at, for example v1.',
+      7: 'Optional. If this comment changed the design, the version it led to, for example v2.',
+      8: 'Optional. What you decided and why, in a few words.',
+      18: 'Optional label. Pick one or type your own.',
+      19: 'Optional label. Pick one or type your own.'
+    },
     /* optional labels for slicing a long project; type anything else if these do not fit */
     lists: {
       18: ['UI', 'UX', 'Product', 'Business', 'Engineering'],
@@ -54,7 +67,9 @@ var FH_SCHEMA = [
     userCols: [0, 1, 2, 3, 4],
     autoCols: [2, 3],
     wide: [0, 4],
+    widths: [240, 90, 110, 110, 280, 90, 80, 70, 130],
     hideCols: [],
+    notes: { 0: 'Made for you when you type a Function in the Inbox. You can also add your own here.' },
     lists: { 1: ['Focus', 'Side'] }
   },
   {
@@ -64,7 +79,9 @@ var FH_SCHEMA = [
     userCols: [0, 1, 2, 3, 4],
     autoCols: [2],
     wide: [0, 3, 5],
-    hideCols: []
+    widths: [240, 80, 110, 320, 160, 320, 130],
+    hideCols: [],
+    notes: { 3: 'Optional. One line about what is different in this version.' }
   },
   {
     name: 'Timeline',
@@ -73,6 +90,7 @@ var FH_SCHEMA = [
     userCols: [],
     autoCols: [],
     wide: [0, 5],
+    widths: [240, 80, 130, 100, 110, 360, 130, 80, 80, 130, 80],
     hideCols: []
   },
   {
@@ -82,6 +100,7 @@ var FH_SCHEMA = [
     userCols: [],
     autoCols: [],
     wide: [7, 8],
+    widths: [60, 130, 130, 130, 100, 100, 110, 320, 320],
     hideCols: []
   },
   {
@@ -92,8 +111,33 @@ var FH_SCHEMA = [
     userCols: [],
     autoCols: [],
     wide: [3],
+    widths: [100, 100, 110, 320, 150, 150, 120, 90, 120, 70, 90, 150, 150],
     hideCols: []
   }
+];
+
+/* The first tab of a new sheet. Plain help text: the sync never reads or writes it.
+   Each row: [kind, mark, text]. Kinds: title, lead, step, note, head, user, bot. */
+var FH_START_TAB = 'Start here';
+var FH_START = [
+  ['title', '', 'You don\'t have to fill in anything'],
+  ['lead', '', 'Every Figma comment, reply and resolve lands in the Inbox tab by itself.'],
+  ['note', '', ''],
+  ['step', '1', 'When a comment matters, give it a Function'],
+  ['note', '', 'Type a name such as Checkout. Next time, pick it from the list.'],
+  ['step', '2', 'When it changed the design, add "Led to version"'],
+  ['note', '', 'For example v2.'],
+  ['step', '3', 'When someone asks why, open Timeline'],
+  ['note', '', 'Filter by Function to see v1, the comment, then v2.'],
+  ['note', '', ''],
+  ['head', '', 'Colours'],
+  ['user', '', 'Yellow: yours, optional'],
+  ['bot', '', 'Grey: filled in for you'],
+  ['note', '', ''],
+  ['head', '', 'New comment not here yet?'],
+  ['note', '', 'Figma is checked every few minutes. To check now, press Sync now in DesignTrace.'],
+  ['head', '', 'Please leave alone'],
+  ['note', '', 'Log and Raw. They are the full history.']
 ];
 
 var FH_AGREE_EMOJI = [':+1:', ':thumbsup:', ':white_check_mark:', ':heavy_check_mark:',
@@ -878,6 +922,7 @@ function fhBuildTimeline(functions, versionsOf, threadsOf, links, S) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     FH_VERSION: FH_VERSION, FH_SCHEMA: FH_SCHEMA, FH_ZWSP: FH_ZWSP,
+    FH_START_TAB: FH_START_TAB, FH_START: FH_START,
     fhStr: fhStr, fhPath: fhPath, fhLocal: fhLocal, fhUserWhen: fhUserWhen,
     fhBucket: fhBucket, fhBucketMode: fhBucketMode, fhSettings: fhSettings,
     fhParseFigmaUrl: fhParseFigmaUrl, fhNormalizeComment: fhNormalizeComment,
@@ -902,6 +947,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
 var FH_BOT_HEAD = '#e8eaed';
 var FH_USER_HEAD = '#fff2cc';
+var FH_USER_CELL = '#fffdf5';
 var FH_INTERVALS = [5, 10, 15, 30, 60];
 
 function onOpen() {
@@ -911,6 +957,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Grouping (day / week / hour)…', 'fhChooseBucket')
     .addItem('Auto-sync interval…', 'fhChooseInterval')
+    .addItem('Refresh the look', 'fhRefreshLook')
     .addItem('Status', 'fhShowStatus')
     .addSeparator()
     .addItem('Disconnect', 'fhDisconnect')
@@ -949,12 +996,13 @@ function fhSetup() {
     ui.alert('Could not sync yet', res.problem, ui.ButtonSet.OK);
     return;
   }
-  var minutes = Number(doc.getProperty('fh_interval')) || 10;
+  var minutes = Number(doc.getProperty('fh_interval')) || 5;
+  doc.setProperty('fh_interval', String(minutes));
   fhInstallTriggers_(minutes);
   ui.alert('Connected',
     res.summary + '.\n\nThis sheet now checks Figma every ' + minutes + ' minutes and every time ' +
-    'it is opened, even when your computer is off.\n\nNext: in the Inbox tab, type a Function ' +
-    'for a comment (for example "Checkout / Payment"). The Timeline tab builds itself.',
+    'it is opened, even when your computer is off.\n\nYou do not have to fill in anything. The "Start here" tab says what ' +
+    'you can add when a comment matters.',
     ui.ButtonSet.OK);
 }
 
@@ -975,6 +1023,8 @@ function fhChooseBucket() {
   if (r.getSelectedButton() !== ui.Button.OK) return;
   doc.setProperty('fh_bucket', fhBucketMode(r.getResponseText()));
   fhSyncNow();
+  var inbox = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Inbox');
+  if (inbox) fhShowBucket_(inbox);
 }
 
 function fhChooseInterval() {
@@ -989,6 +1039,26 @@ function fhChooseInterval() {
   PropertiesService.getDocumentProperties().setProperty('fh_interval', String(n));
   fhInstallTriggers_(n);
   ui.alert('Auto-sync is on: every ' + n + ' minutes, and when the sheet is opened.');
+}
+
+/** For a sheet made by an older version: today's widths, colours and drop-downs. Never the text. */
+function fhRefreshLook() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.alert('Refresh the look', 'Set the widths, colours, hidden columns and drop-downs of this sheet to those of DesignTrace ' +
+    FH_VERSION + '? Your own changes to these are replaced. Your text is not touched.', ui.ButtonSet.OK_CANCEL);
+  if (r !== ui.Button.OK) return;
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  fhEnsureTabs_(ss);
+  FH_SCHEMA.forEach(function (spec) {
+    var sheet = ss.getSheetByName(spec.name);
+    var below = sheet.getMaxRows() - 1;
+    fhLook_(sheet, spec);
+    /* first take the old arrows off every row, then put them back where there is something */
+    fhPickCols_(spec).forEach(function (c) { sheet.getRange(2, c + 1, below, 1).clearDataValidations(); });
+    fhLookRows_(ss, sheet, spec, 2, sheet.getLastRow() - 1);
+  });
+  if (!ss.getSheetByName(FH_START_TAB)) fhStartTab_(ss);
+  ss.toast('Done.', 'DesignTrace', 6);
 }
 
 function fhShowStatus() {
@@ -1069,7 +1139,7 @@ function fhRun_() {
     var stamp = Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm');
     var status = stamp + ' - ' + (problem ? 'PROBLEM: ' + problem : plan.summary);
     doc.setProperty('fh_status', status);
-    ss.getSheetByName('Inbox').getRange(1, 1).setNote('DesignTrace - last sync\n' + status);
+    ss.getSheetByName('Inbox').getRange(1, 3).setNote('DesignTrace - last sync\n' + status);
     return { problem: problem, summary: plan.summary, changed: plan.events.length > 0 };
   } finally {
     lock.releaseLock();
@@ -1140,6 +1210,7 @@ function fhTabSpec_(name) {
 }
 
 function fhEnsureTabs_(ss) {
+  var isNew = !ss.getSheetByName('Inbox') && !ss.getSheetByName('Raw');
   /* create every missing tab first, so the dropdowns can point at each other */
   FH_SCHEMA.forEach(function (spec) {
     if (!ss.getSheetByName(spec.name)) ss.insertSheet(spec.name);
@@ -1150,29 +1221,77 @@ function fhEnsureTabs_(ss) {
     if (sheet.getRange(1, 1).getDisplayValue() === spec.headers[0]) return;
     if (sheet.getMaxColumns() < width) sheet.insertColumnsAfter(sheet.getMaxColumns(), width - sheet.getMaxColumns());
 
-    sheet.getRange(1, 1, 1, width).setValues([spec.headers]).setFontWeight('bold').setBackground(FH_BOT_HEAD);
-    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, width).setValues([spec.headers]);
     spec.headers.forEach(function (h, i) {
-      var col = sheet.getRange(1, i + 1, sheet.getMaxRows(), 1);
-      if (spec.autoCols.indexOf(i) < 0) col.setNumberFormat('@');
-      if (spec.userCols.indexOf(i) >= 0) sheet.getRange(1, i + 1).setBackground(FH_USER_HEAD);
-      if (spec.wide.indexOf(i) >= 0) { sheet.setColumnWidth(i + 1, 320); col.setWrap(true); }
+      if (spec.autoCols.indexOf(i) < 0) sheet.getRange(1, i + 1, sheet.getMaxRows(), 1).setNumberFormat('@');
     });
-    sheet.getRange(1, 1, sheet.getMaxRows(), width).setVerticalAlignment('top');
-
-    if (spec.name === 'Inbox') {
-      sheet.getRange(2, 6, sheet.getMaxRows() - 1, 1).setDataValidation(
-        SpreadsheetApp.newDataValidation()
-          .requireValueInRange(ss.getSheetByName('Functions').getRange('A2:A'), true)
-          .setAllowInvalid(true).build());
-    }
-    Object.keys(spec.lists || {}).forEach(function (c) {
-      sheet.getRange(2, Number(c) + 1, sheet.getMaxRows() - 1, 1).setDataValidation(
-        SpreadsheetApp.newDataValidation().requireValueInList(spec.lists[c], true).setAllowInvalid(true).build());
-    });
+    fhLook_(sheet, spec);
+    fhLookRows_(ss, sheet, spec, 2, sheet.getLastRow() - 1);
     if (spec.name === 'Raw' || spec.name === 'Log') {
       sheet.getRange(1, 1).setNote('Written by DesignTrace. Please do not edit this tab.');
     }
+  });
+  if (isNew) fhStartTab_(ss);
+}
+
+/** How a tab looks. Same as lookRequests() in cli/google.js. Never touches what is written in a cell. */
+function fhLook_(sheet, spec) {
+  var width = spec.headers.length;
+  var rows = sheet.getMaxRows();
+  sheet.setFrozenRows(1);
+  sheet.getRange(1, 1, 1, width).setFontWeight('bold').setBackground(FH_BOT_HEAD).setWrap(true);
+  sheet.getRange(1, 1, rows, width).setVerticalAlignment('top');
+  spec.headers.forEach(function (h, i) {
+    if (spec.userCols.indexOf(i) >= 0) sheet.getRange(1, i + 1).setBackground(FH_USER_HEAD);
+    if (spec.wide.indexOf(i) >= 0) sheet.getRange(1, i + 1, rows, 1).setWrap(true);
+    sheet.setColumnWidth(i + 1, spec.widths[i]);
+  });
+  Object.keys(spec.notes || {}).forEach(function (c) { sheet.getRange(1, Number(c) + 1).setNote(spec.notes[c]); });
+  spec.hideCols.forEach(function (c) { if (c !== 1) sheet.hideColumns(c + 1); });
+  if (spec.name === 'Inbox') fhShowBucket_(sheet);
+  if (spec.foldCols && !sheet.getColumnGroupDepth(spec.foldCols[0] + 1)) {
+    sheet.getRange(1, spec.foldCols[0] + 1, 1, spec.foldCols[1] - spec.foldCols[0] + 1).shiftColumnGroupDepth(1);
+    sheet.getColumnGroup(spec.foldCols[0] + 1, 1).collapse();
+  }
+}
+
+/** The Bucket column is only worth seeing when it says something else than the date. */
+function fhShowBucket_(inbox) {
+  if (fhBucketMode(PropertiesService.getDocumentProperties().getProperty('fh_bucket')) === 'day') inbox.hideColumns(2);
+  else inbox.showColumns(2);
+}
+
+/** Columns with a drop-down. */
+function fhPickCols_(spec) {
+  return Object.keys(spec.lists || {}).map(Number).concat(spec.name === 'Inbox' ? [5] : []);
+}
+
+/** Drop-downs and the light yellow, only on rows that hold something. */
+function fhLookRows_(ss, sheet, spec, first, count) {
+  if (count < 1) return;
+  fhPickCols_(spec).forEach(function (c) {
+    var rule = SpreadsheetApp.newDataValidation();
+    rule = spec.lists && spec.lists[c] ? rule.requireValueInList(spec.lists[c], true)
+      : rule.requireValueInRange(ss.getSheetByName('Functions').getRange('A2:A'), true);
+    sheet.getRange(first, c + 1, count, 1).setDataValidation(rule.setAllowInvalid(true).build());
+  });
+  if (spec.name === 'Inbox') spec.userCols.forEach(function (c) { sheet.getRange(first, c + 1, count, 1).setBackground(FH_USER_CELL); });
+}
+
+/** The "Start here" tab: help text only. The sync never reads it. */
+function fhStartTab_(ss) {
+  var sheet = ss.insertSheet(FH_START_TAB, 0);
+  var chips = { '1': '#ff4fa3', '2': '#ffd60a', '3': '#26d9ff' };
+  sheet.getRange(1, 1, FH_START.length, 2).setValues(FH_START.map(function (r) { return [r[1], r[2]]; })).setWrap(true).setVerticalAlignment('middle');
+  sheet.setColumnWidth(1, 56);
+  sheet.setColumnWidth(2, 720);
+  sheet.setHiddenGridlines(true);
+  FH_START.forEach(function (r, i) {
+    var kind = r[0];
+    var chip = kind === 'step' ? chips[r[1]] : kind === 'user' ? FH_USER_HEAD : kind === 'bot' ? FH_BOT_HEAD : null;
+    sheet.getRange(i + 1, 2).setFontSize(kind === 'title' ? 24 : kind === 'head' ? 14 : kind === 'lead' || kind === 'step' ? 13 : 11)
+      .setFontWeight(kind === 'title' || kind === 'step' || kind === 'head' ? 'bold' : 'normal');
+    if (chip) sheet.getRange(i + 1, 1).setBackground(chip).setFontWeight('bold').setHorizontalAlignment('center');
   });
 }
 
@@ -1216,7 +1335,8 @@ function fhWrite_(sheet, spec, row, col, values) {
 }
 
 function fhApply_(ss, ops) {
-  var appendAt = {};
+  var appendAt = {}, had = {};
+  ops.forEach(function (op) { if (had[op.tab] == null) had[op.tab] = ss.getSheetByName(op.tab).getLastRow(); });
   ops.forEach(function (op) {
     var sheet = ss.getSheetByName(op.tab);
     var spec = fhTabSpec_(op.tab);
@@ -1233,5 +1353,10 @@ function fhApply_(ss, ops) {
       var keep = op.rows.length + 1;
       if (last > keep) sheet.getRange(keep + 1, 1, last - keep, spec.headers.length).clearContent();
     }
+  });
+  /* rows that are new get their drop-downs */
+  Object.keys(had).forEach(function (tab) {
+    var sheet = ss.getSheetByName(tab), first = Math.max(2, had[tab] + 1);
+    fhLookRows_(ss, sheet, fhTabSpec_(tab), first, sheet.getLastRow() - first + 1);
   });
 }

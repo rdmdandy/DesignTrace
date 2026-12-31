@@ -31,8 +31,13 @@ class Config {
     fs.renameSync(tmp, this.file(name));
   }
 
-  get settings() { return { interval: 10, bucket: 'day', files: [], ...this.readJson('config.json', {}) }; }
-  saveSettings(s) { this.writeJson('config.json', s, false); }
+  get settings() {
+    const s = { interval: 5, bucket: 'day', files: [], ...this.readJson('config.json', {}) };
+    /* before 0.4 the standard was 10 minutes, and it was saved even if nobody chose it */
+    if (!s.v && s.interval === 10) s.interval = 5;
+    return s;
+  }
+  saveSettings(s) { this.writeJson('config.json', { ...s, v: 2 }, false); }
 
   get credentials() { return this.readJson('credentials.json', {}); }
   saveCredentials(patch) { this.writeJson('credentials.json', { ...this.credentials, ...patch }, true); }

@@ -15,11 +15,11 @@ const colNum = (s) => s.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 
 
 /** A pretend Google: token endpoint plus the part of the Sheets API the bot uses. */
 function fakeWorld() {
-  const w = { books: {}, calls: [], formats: [], figma: scenario.syncs[0].figma, figmaFail: 0, googleFail: 0, tokenFail: null, nextId: 1, codes: {} };
+  const w = { books: {}, folders: {}, calls: [], formats: [], requests: [], driveOff: false, figma: scenario.syncs[0].figma, figmaFail: 0, googleFail: 0, tokenFail: null, nextId: 1, codes: {} };
   const json = (status, body) => ({ status, json: async () => body, headers: { get: () => null } });
   const parseRange = (r) => {
     const m = /^(.+)!([A-Z]+)(\d+):([A-Z]+)(\d*)$/.exec(r);
-    return { tab: m[1], c0: colNum(m[2]), r0: +m[3], c1: colNum(m[4]), r1: m[5] ? +m[5] : Infinity };
+    return { tab: m[1].replace(/^'(.+)'$/, '$1'), c0: colNum(m[2]), r0: +m[3], c1: colNum(m[4]), r1: m[5] ? +m[5] : Infinity };
   };
   w.cell = (id, tab, row, col) => (((w.books[id].tabs[tab].cells[row - 1]) || [])[col - 1]);
   w.type = (id, tab, row, col, value) => { const t = w.books[id].tabs[tab]; (t.cells[row - 1] || (t.cells[row - 1] = []))[col - 1] = value; };
@@ -59,10 +59,28 @@ function fakeWorld() {
     /* Google Sheets */
     assert.equal(opts.headers.Authorization, 'Bearer access-1');
     if (w.googleFail) return json(w.googleFail, { error: { message: 'simulated' } });
+    if (u.host === 'www.googleapis.com') {
+      /* Google Drive: only folders and sheets this app made, as with the drive.file permission */
+      if (w.driveOff) return json(403, { error: { message: 'Google Drive API has not been used in project 1 before or it is disabled.', details: [{ reason: 'SERVICE_DISABLED' }] } });
+      const id = u.pathname.replace('/drive/v3/files', '').slice(1);
+      if (!id) {
+        assert.equal(body.mimeType, 'application/vnd.google-apps.folder');
+        const f = { id: 'folder' + w.nextId++, name: body.name, trashed: false };
+        w.folders[f.id] = f;
+        return json(200, { id: f.id, name: f.name, webViewLink: 'https://drive.google.com/drive/folders/' + f.id });
+      }
+      const f = w.folders[id] || w.books[id];
+      if (!f) return json(404, { error: { message: 'File not found' } });
+      if (opts.method === 'PATCH') {
+        const gone = (u.searchParams.get('removeParents') || '').split(',');
+        f.parents = (f.parents || ['root']).filter((x) => !gone.includes(x)).concat(u.searchParams.get('addParents'));
+      }
+      return json(200, { id, trashed: !!f.trashed, parents: f.parents || ['root'] });
+    }
     const m = /^\/v4\/spreadsheets(?:\/([^/:]+))?(?:\/values)?(?::(\w+))?$/.exec(u.pathname);
     const book = m[1] && w.books[m[1]];
     const meta = (b) => ({ spreadsheetId: b.id, properties: { timeZone: b.timeZone },
-      sheets: Object.values(b.tabs).map((t) => ({ properties: { title: t.title, sheetId: t.sheetId, gridProperties: { rowCount: t.rowCount } } })) });
+      sheets: Object.values(b.tabs).map((t) => ({ properties: { title: t.title, sheetId: t.sheetId, gridProperties: { rowCount: t.rowCount } }, ...(t.groups ? { columnGroups: t.groups } : {}) })) });
     if (!m[1]) {
       const b = { id: 'sheet' + w.nextId++, title: body.properties.title, timeZone: body.properties.timeZone, tabs: {} };
       body.sheets.forEach((s, i) => { b.tabs[s.properties.title] = { title: s.properties.title, sheetId: 100 + i, rowCount: s.properties.gridProperties.rowCount, cells: [] }; });
@@ -72,12 +90,18 @@ function fakeWorld() {
     if (!book) return json(404, { error: { message: 'Requested entity was not found.' } });
     if (!m[2]) return json(200, meta(book));
     if (m[2] === 'batchUpdate' && body.requests) {
+      w.requests.push(...body.requests);
       body.requests.forEach((r) => w.formats.push(Object.keys(r)[0] + (r.setBasicFilter ? ':' + r.setBasicFilter.filter.range.sheetId : '')));
       const replies = body.requests.map((r) => {
         if (r.addSheet) {
           const p = r.addSheet.properties;
           book.tabs[p.title] = { title: p.title, sheetId: 500 + Object.keys(book.tabs).length, rowCount: p.gridProperties.rowCount, cells: [] };
           return { addSheet: { properties: { title: p.title, sheetId: book.tabs[p.title].sheetId, gridProperties: { rowCount: p.gridProperties.rowCount } } } };
+        }
+        if (r.addDimensionGroup) {
+          const t = Object.values(book.tabs).find((x) => x.sheetId === r.addDimensionGroup.range.sheetId);
+          assert.ok(!t.groups, 'a second group would be stacked on the first');
+          t.groups = [r.addDimensionGroup];
         }
         if (r.appendDimension) Object.values(book.tabs).find((t) => t.sheetId === r.appendDimension.sheetId).rowCount += r.appendDimension.length;
         return {};

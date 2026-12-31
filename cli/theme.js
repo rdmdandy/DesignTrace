@@ -1,0 +1,145 @@
+/**
+ * The DesignTrace design system, in one file. No dependencies.
+ *
+ * The app screen (app-page.js), the guide (docs/guide.html), the design system
+ * page (design/system.html) and every icon (design/icons) are made from what is
+ * here. Change it here once; do not add colours or components anywhere else.
+ * The rules, in words: design/README.md
+ */
+
+/* ---------- colours ---------- */
+
+/** The pop colours. About 10 % of any screen, never more. */
+const BRAND = { ink: '#160d2e', pink: '#ff3f8e', yellow: '#ffd80d', cyan: '#1fd0f5', violet: '#6b4bff', cream: '#fffdf5' };
+
+/** The calm 90 %: the dark greys of the React Aria site. */
+const TOKENS = {
+  shell: '#1b1b1b', base: '#111111', card: '#1c1c1c', raised: '#2e2e2e', hover: '#3a3a3a', field: '#0d0d0d',
+  line: '#6b6b6b', faint: '#303030', text: '#f2f2f2', soft: '#b6b6b6',
+  pink: BRAND.pink, 'pink-text': '#ff8dbb', yellow: BRAND.yellow, cyan: BRAND.cyan, violet: BRAND.violet, ink: BRAND.ink, cream: BRAND.cream,
+  ok: '#5fd38a', 'ok-bg': '#12351f', bad: '#ff9d94', 'bad-bg': '#451a17'
+};
+
+const FONT = '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif';
+const DISPLAY = '"Segoe UI Variable Display", "SF Pro Display", "Segoe UI", system-ui, -apple-system, sans-serif';
+const MONO = 'ui-monospace, Consolas, Menlo, monospace';
+
+/* ---------- the icon: "Stacked D" (a D that is a comment bubble, in three versions) ---------- */
+
+const D = 'M12 10H48C79 10 98 30 98 55C98 80 79 100 60 98L26 123V100H12Z';
+const HOLE = 'M37 34H48C64 34 73 43 73 55C73 67 64 76 48 76H37Z';
+const GREY = { ink: '#3c3a42', pink: '#8f8c97', yellow: '#cfccd6', cyan: '#b3b0bb', dots: '#77747f' };
+
+const svg = (size, inner, defs, box) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box || '0 0 128 128'}" width="${size}" height="${size}" aria-hidden="true">${defs ? `<defs>${defs}</defs>` : ''}${inner}</svg>`;
+
+/** Comic-book dots that grow downwards. */
+function halftone(x0, y0, x1, y1, step, big, fill) {
+  let s = '', row = 0;
+  for (let y = y0; y <= y1; y += step, row++) {
+    const r = big * (y - y0) / (y1 - y0);
+    if (r > 0.4) for (let x = x0 + (row % 2 ? step / 2 : 0); x <= x1; x += step) s += `<circle cx="${+x.toFixed(1)}" cy="${+y.toFixed(1)}" r="${+r.toFixed(2)}"/>`;
+  }
+  return `<g fill="${fill}">${s}</g>`;
+}
+
+/** The drawing. small: for 32 px and under (thicker line, no dots, two layers). off: grey, recording is paused. */
+function mark({ small, off } = {}) {
+  const c = off ? { ...BRAND, ...GREY } : { ...BRAND, dots: '#c4105c' }, w = small ? 8 : 5;
+  const line = `stroke="${c.ink}" stroke-width="${w}" stroke-linejoin="round"`;
+  const layer = (dx, fill) => `<path transform="translate(${dx} 0)" d="${D}" fill="${fill}" ${line}/>`;
+  return (small ? layer(20, c.yellow) : layer(24, c.yellow) + layer(12, c.cyan)) + layer(0, c.pink) +
+    (small ? '' : `<g clip-path="url(#dt-d)">${halftone(16, 62, 100, 122, 8, 3.6, c.dots)}</g><path d="${D}" fill="none" ${line}/>`) +
+    `<path d="${HOLE}" fill="${c.cream}" ${line}/>`;
+}
+const CLIP = `<clipPath id="dt-d"><path d="${D}"/></clipPath>`;
+
+const icon = (size, opts) => svg(size, mark(opts), opts && opts.small ? '' : CLIP);
+
+/** The Mac app icon: the mark on a tile, with the margin macOS expects. */
+const iconMac = (size) => svg(size, `<rect x="12.5" y="12.5" width="103" height="103" rx="24" fill="${BRAND.violet}"/>` +
+  `<g clip-path="url(#dt-t)">${halftone(12, 66, 120, 118, 8, 3.6, BRAND.cyan)}</g><g transform="translate(25.5 24) scale(.62)">${mark()}</g>`,
+CLIP + '<clipPath id="dt-t"><rect x="12.5" y="12.5" width="103" height="103" rx="24"/></clipPath>');
+
+/** The Mac menu bar: one colour, macOS tints it for light and dark bars. */
+const iconMenuBar = (size) => svg(size, `<path d="${D}" transform="translate(22 0)" mask="url(#dt-m)"/><path fill-rule="evenodd" d="${D}${HOLE}"/>`,
+  `<mask id="dt-m" maskUnits="userSpaceOnUse" x="-30" y="0" width="190" height="128"><rect x="-30" width="190" height="128" fill="#fff"/><path d="${D}" transform="translate(-22 0)" stroke="#000" stroke-width="20"/></mask>`);
+
+/* ---------- small drawings used on screens ---------- */
+
+const squiggle = '<svg class="squiggle" width="8" height="26" viewBox="0 0 8 26" aria-hidden="true"><path d="M4 2q5 4 0 7.500t0 7.500t0 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+
+const chevron = '<svg class="chev" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 5l4.5 4.500L11.5 5" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/** The one decoration of a page: top right, behind the title. */
+function party() {
+  let dots = '';
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 21; x++) {
+      const r = 5.2 * (x / 20) * (1 - y / 12);
+      if (r > 0.7) dots += `<circle cx="${x * 16 + (y % 2) * 8}" cy="${y * 15 + 6}" r="${+r.toFixed(1)}"/>`;
+    }
+  }
+  return `<svg class="party" width="330" height="190" viewBox="0 0 330 190" aria-hidden="true"><g fill="${BRAND.violet}">${dots}</g>` +
+    `<circle cx="262" cy="74" r="38" fill="${BRAND.pink}" stroke="${BRAND.ink}" stroke-width="5"/>` +
+    `<path d="M150 52q14 -20 28 0t28 0t28 0" fill="none" stroke="${BRAND.yellow}" stroke-width="8" stroke-linecap="round"/>` +
+    `<path d="M296 118l26 40h-48z" fill="${BRAND.cyan}" stroke="${BRAND.ink}" stroke-width="5" stroke-linejoin="round"/></svg>`;
+}
+
+/* ---------- styles ---------- */
+
+const arrow = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 5l4.5 4.500L11.5 5" fill="none" stroke="#f2f2f2" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg>').replace(/'/g, '%27')}")`;
+
+/** Colours as CSS variables, and every shared component. Sizes follow React Aria: 36 px controls, 12 px inside, 8 px corners. */
+const css = `
+  :root { color-scheme: dark; ${Object.entries(TOKENS).map(([k, v]) => `--${k}: ${v};`).join(' ')} --display: ${DISPLAY}; --mono: ${MONO}; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; background: var(--shell); color: var(--text); font: 15px/1.55 ${FONT}; }
+  a { color: inherit; } b { font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--pink-text); outline-offset: 2px; }
+  h1 { font: 800 46px/1.1 var(--display); letter-spacing: -.025em; margin: 0 0 10px; }
+  h2 { font: 800 23px/1.25 var(--display); letter-spacing: -.01em; margin: 40px 0 14px; }
+  .lead { font-size: 17px; color: var(--soft); margin: 0 0 28px; max-width: 58ch; }
+  .hint { font-size: 14px; color: var(--soft); margin: 4px 0 12px; } .hint b, .hint a { color: var(--text); }
+  code { background: var(--raised); border-radius: 5px; padding: 2px 6px; font: 12.5px var(--mono); overflow-wrap: anywhere; }
+  .squiggle { color: var(--pink); flex: none; } .chev { flex: none; }
+  .party { position: absolute; top: 0; right: 0; pointer-events: none; }
+
+  .card { background: var(--card); border-radius: 16px; padding: 22px 24px; margin: 0 0 14px; }
+  .list { padding: 0; } .list > .row { padding: 16px 24px; border-top: 1px solid var(--faint); } .list > .row:first-child { border-top: 0; }
+  .row { display: flex; gap: 10px 16px; align-items: center; } .grow { flex: 1; min-width: 0; }
+  .name { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .list small { color: var(--soft); font-size: 13.5px; line-height: 1.45; display: block; }
+
+  button, a.button { font: inherit; font-size: 14px; font-weight: 600; line-height: 20px; padding: 8px 18px; border-radius: 99px; border: 0; background: var(--raised); color: var(--text); cursor: pointer; text-decoration: none; display: inline-block; white-space: nowrap; }
+  button:hover, a.button:hover { background: var(--hover); }
+  button.main, a.main { background: var(--yellow); color: var(--ink); font-weight: 700; } button.main:hover, a.main:hover { background: #ffe45c; }
+  button[disabled] { opacity: .5; cursor: wait; }
+
+  input, textarea, select { font: inherit; font-size: 14px; color: inherit; }
+  .field { display: block; width: 100%; margin: 6px 0 12px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  textarea.field { height: 96px; font: 12px/1.5 var(--mono); resize: vertical; } ::placeholder { color: var(--soft); opacity: .85; }
+
+  /* drop-down: the arrow sits 12 px inside, like the text. Where the browser can (Chrome, Edge), the open list is drawn in the same style. */
+  select { appearance: none; -webkit-appearance: none; height: 36px; min-width: 176px; padding: 0 38px 0 12px; border: 0; border-radius: 8px; font-weight: 500; cursor: pointer;
+    background: var(--raised) ${arrow} no-repeat right 12px center; } select:hover { background-color: var(--hover); } select option { background: #2c2c2c; color: var(--text); }
+  @supports (appearance: base-select) {
+    select, ::picker(select) { appearance: base-select; } select { display: inline-flex; align-items: center; } select::picker-icon { display: none; }
+    ::picker(select) { margin-top: 6px; padding: 4px; border: 1px solid #444; border-radius: 10px; background: #2c2c2c; box-shadow: 0 10px 28px #0008; }
+    select option { min-height: 32px; padding: 0 12px 0 8px; border-radius: 8px; display: flex; align-items: center; gap: 8px; font-size: 14px; background: none; }
+    select option:hover, select option:focus-visible { background: #3d3d3d; outline: 0; } select option::checkmark { content: "✓"; color: var(--pink-text); width: 14px; }
+  }
+
+  .switch { display: inline-flex; align-items: center; gap: 14px; cursor: pointer; }
+  .switch input { appearance: none; -webkit-appearance: none; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 99px; border: 1px solid #8a8a8a; background: var(--raised); position: relative; cursor: pointer; transition: background .15s; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #d0d0d0; transition: transform .15s; }
+  .switch input:checked { background: var(--pink); border-color: var(--pink); } .switch input:checked::after { transform: translateX(18px); background: var(--ink); }
+  .switch input:disabled { opacity: .5; cursor: wait; } .big { font: 800 20px/1.3 var(--display); }
+
+  .pill { display: inline-block; border-radius: 99px; padding: 3px 11px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--raised); color: var(--soft); }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .n { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 3px solid var(--ink); background: var(--raised); color: var(--text); display: inline-grid; place-items: center; font: 800 13px/1 var(--display); }
+  .n.pop1 { background: var(--pink); color: var(--ink); } .n.pop2 { background: var(--yellow); color: var(--ink); } .n.pop3 { background: var(--cyan); color: var(--ink); } .n.pop4 { background: #a792ff; color: var(--ink); }
+  .msg { margin: 10px 0 0; font-size: 14px; } .msg:empty { display: none; } .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+`;
+
+module.exports = { BRAND, TOKENS, FONT, DISPLAY, css, icon, iconMac, iconMenuBar, squiggle, chevron, party };

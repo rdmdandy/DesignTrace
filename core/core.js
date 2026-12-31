@@ -18,9 +18,11 @@
  * top-level name starts with fh/FH, no optional chaining.
  */
 
-var FH_VERSION = '0.3.5';
+var FH_VERSION = '0.4.0';
 
-/* Column layout of every tab. Positions are fixed: do not reorder. */
+/* Column layout of every tab. Positions are fixed: do not reorder.
+   widths, hideCols, foldCols and notes are only looks: both routes apply them when they make a tab,
+   and again when the person asks for "Refresh the look". */
 var FH_SCHEMA = [
   {
     name: 'Inbox',
@@ -32,7 +34,18 @@ var FH_SCHEMA = [
     userCols: [5, 6, 7, 8, 18, 19],
     autoCols: [],
     wide: [4, 8, 11],
-    hideCols: [],
+    widths: [100, 110, 130, 110, 320, 190, 80, 80, 260, 130, 70, 260, 120, 120, 130, 130, 170, 80, 110, 140],
+    hideCols: [0, 1],
+    /* Frame ... Latest change: folded away behind the [+] above the columns */
+    foldCols: [13, 16],
+    notes: {
+      5: 'Optional. Which part of the product is this about? Type a name such as "Checkout" or "Checkout / Card form". Next time, pick it from the list.',
+      6: 'Optional. The version people were looking at, for example v1.',
+      7: 'Optional. If this comment changed the design, the version it led to, for example v2.',
+      8: 'Optional. What you decided and why, in a few words.',
+      18: 'Optional label. Pick one or type your own.',
+      19: 'Optional label. Pick one or type your own.'
+    },
     /* optional labels for slicing a long project; type anything else if these do not fit */
     lists: {
       18: ['UI', 'UX', 'Product', 'Business', 'Engineering'],
@@ -46,7 +59,9 @@ var FH_SCHEMA = [
     userCols: [0, 1, 2, 3, 4],
     autoCols: [2, 3],
     wide: [0, 4],
+    widths: [240, 90, 110, 110, 280, 90, 80, 70, 130],
     hideCols: [],
+    notes: { 0: 'Made for you when you type a Function in the Inbox. You can also add your own here.' },
     lists: { 1: ['Focus', 'Side'] }
   },
   {
@@ -56,7 +71,9 @@ var FH_SCHEMA = [
     userCols: [0, 1, 2, 3, 4],
     autoCols: [2],
     wide: [0, 3, 5],
-    hideCols: []
+    widths: [240, 80, 110, 320, 160, 320, 130],
+    hideCols: [],
+    notes: { 3: 'Optional. One line about what is different in this version.' }
   },
   {
     name: 'Timeline',
@@ -65,6 +82,7 @@ var FH_SCHEMA = [
     userCols: [],
     autoCols: [],
     wide: [0, 5],
+    widths: [240, 80, 130, 100, 110, 360, 130, 80, 80, 130, 80],
     hideCols: []
   },
   {
@@ -74,6 +92,7 @@ var FH_SCHEMA = [
     userCols: [],
     autoCols: [],
     wide: [7, 8],
+    widths: [60, 130, 130, 130, 100, 100, 110, 320, 320],
     hideCols: []
   },
   {
@@ -84,8 +103,33 @@ var FH_SCHEMA = [
     userCols: [],
     autoCols: [],
     wide: [3],
+    widths: [100, 100, 110, 320, 150, 150, 120, 90, 120, 70, 90, 150, 150],
     hideCols: []
   }
+];
+
+/* The first tab of a new sheet. Plain help text: the sync never reads or writes it.
+   Each row: [kind, mark, text]. Kinds: title, lead, step, note, head, user, bot. */
+var FH_START_TAB = 'Start here';
+var FH_START = [
+  ['title', '', 'You don\'t have to fill in anything'],
+  ['lead', '', 'Every Figma comment, reply and resolve lands in the Inbox tab by itself.'],
+  ['note', '', ''],
+  ['step', '1', 'When a comment matters, give it a Function'],
+  ['note', '', 'Type a name such as Checkout. Next time, pick it from the list.'],
+  ['step', '2', 'When it changed the design, add "Led to version"'],
+  ['note', '', 'For example v2.'],
+  ['step', '3', 'When someone asks why, open Timeline'],
+  ['note', '', 'Filter by Function to see v1, the comment, then v2.'],
+  ['note', '', ''],
+  ['head', '', 'Colours'],
+  ['user', '', 'Yellow: yours, optional'],
+  ['bot', '', 'Grey: filled in for you'],
+  ['note', '', ''],
+  ['head', '', 'New comment not here yet?'],
+  ['note', '', 'Figma is checked every few minutes. To check now, press Sync now in DesignTrace.'],
+  ['head', '', 'Please leave alone'],
+  ['note', '', 'Log and Raw. They are the full history.']
 ];
 
 var FH_AGREE_EMOJI = [':+1:', ':thumbsup:', ':white_check_mark:', ':heavy_check_mark:',
@@ -870,6 +914,7 @@ function fhBuildTimeline(functions, versionsOf, threadsOf, links, S) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     FH_VERSION: FH_VERSION, FH_SCHEMA: FH_SCHEMA, FH_ZWSP: FH_ZWSP,
+    FH_START_TAB: FH_START_TAB, FH_START: FH_START,
     fhStr: fhStr, fhPath: fhPath, fhLocal: fhLocal, fhUserWhen: fhUserWhen,
     fhBucket: fhBucket, fhBucketMode: fhBucketMode, fhSettings: fhSettings,
     fhParseFigmaUrl: fhParseFigmaUrl, fhNormalizeComment: fhNormalizeComment,

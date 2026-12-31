@@ -83,14 +83,49 @@ async function addFile(cfg, link, ctx) {
   const name = nameFromLink(link, parsed.key);
   const book = await google.SheetBook.create({
     title: 'DesignTrace - ' + name, auth: a, fetchImpl,
-    timeZone: ctx.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone
+    timeZone: ctx.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone, bucket: core.fhBucketMode(s.bucket)
   });
   const file = { name, figmaKey: parsed.key, figmaUrl: figmaUrl(link, parsed.key), sheetId: book.id, sheetUrl: book.url };
+  let notice = '';
+  if (s.folder) {
+    try { await google.moveToFolder({ auth: a, fetchImpl }, book.id, s.folder.id); file.folderId = s.folder.id; }
+    catch (e) { notice = 'The sheet is in My Drive, not in the folder: ' + e.message; }
+  }
   s.files.push(file);
   cfg.saveSettings(s);
   const r = await syncFile(file, { fetchImpl, auth: a, state: {}, bucket: s.bucket, figmaToken: cfg.figmaToken, now: ctx.now });
-  return { ...file, summary: r.summary, counts: r.counts };
+  return { ...file, summary: r.summary, counts: r.counts, notice };
 }
+
+/* ---------- one folder in Google Drive for the sheets ---------- */
+
+async function createFolder(cfg, fetchImpl) {
+  const folder = await google.createFolder({ auth: auth(cfg, fetchImpl), fetchImpl }, 'DesignTrace');
+  const s = cfg.settings;
+  s.folder = folder;
+  cfg.saveSettings(s);
+}
+
+/** Moves the sheets that are not in the folder yet. Goes on after a problem and says which ones stayed. */
+async function moveSheets(cfg, fetchImpl) {
+  const s = cfg.settings, ctx = { auth: auth(cfg, fetchImpl), fetchImpl }, stayed = [];
+  let moved = 0, first = null;
+  if (!s.folder) throw new Error('Make a folder first.');
+  for (const f of s.files.filter((x) => x.folderId !== s.folder.id)) {
+    try { await google.moveToFolder(ctx, f.sheetId, s.folder.id); f.folderId = s.folder.id; moved++; }
+    catch (e) { first = first || e; stayed.push(f.name); }
+  }
+  /* the list may have changed while Google was busy: only note where the sheets are now */
+  const latest = cfg.settings;
+  latest.files.forEach((f) => { const m = s.files.find((x) => x.sheetId === f.sheetId); if (m && m.folderId) f.folderId = m.folderId; });
+  cfg.saveSettings(latest);
+  if (first) { const e = new Error((moved ? moved + ' moved. ' : '') + 'Not moved: ' + stayed.join(', ') + '. ' + first.message); e.link = first.link; throw e; }
+  return { moved };
+}
+
+const bookOf = (cfg, file, fetchImpl) => new google.SheetBook({ id: file.sheetId, auth: auth(cfg, fetchImpl), fetchImpl });
+const refreshLook = (cfg, file, fetchImpl) => bookOf(cfg, file, fetchImpl).refreshLook(core.fhBucketMode(cfg.settings.bucket));
+const showBucket = (cfg, file, fetchImpl) => bookOf(cfg, file, fetchImpl).showBucket(core.fhBucketMode(cfg.settings.bucket));
 
 /* ---------- the app: screen + background syncing (this computer only) ---------- */
 
@@ -99,7 +134,7 @@ function context(cfg, fetchImpl, state) {
   return { fetchImpl, auth: auth(cfg, fetchImpl), state: state || {}, bucket: cfg.settings.bucket, figmaToken: cfg.figmaToken };
 }
 
-const engine = { syncFile, addFile, context };
+const engine = { syncFile, addFile, context, createFolder, moveSheets, refreshLook, showBucket };
 
 /** The app screen without the background loop. Kept for tests and scripts. */
 const startSetup = (cfg, opts) => startApp(cfg, engine, { loop: false, ...opts });

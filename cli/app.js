@@ -11,10 +11,15 @@ const http = require('http');
 const crypto = require('crypto');
 const core = require('../core/core.js');
 const google = require('./google.js');
+const fs = require('fs');
+const path = require('path');
 const page = require('./app-page.js');
 
 const DEFAULT_PORT = 47615;
 const INTERVALS = [5, 10, 15, 30, 60];
+/* Figma allows people with a View seat about 5 questions a minute, and a check asks 2 per file.
+   With more than two files the timed round therefore takes its time. "Sync now" does not wait. */
+const PAUSE_BETWEEN_FILES = 24000;
 
 function startApp(cfg, engine, opts) {
   opts = opts || {};
@@ -23,7 +28,7 @@ function startApp(cfg, engine, opts) {
   const native = !!opts.native;
   const status = {};           // figma key -> { at, summary, problem, threads, open }
   const syncState = {};        // per-file memory between syncs (rate-limit pauses)
-  let screenSeen = false, login = null, lastError = null, running = null, timer = null, finish;
+  let screenSeen = false, login = null, lastError = null, running = null, timer = null, nextAt = null, hurry = null, slow = false, finish;
   const done = new Promise((resolve) => { finish = resolve; });
   const log = opts.log || (() => {});
   const autostart = opts.autostart || null;
@@ -33,19 +38,28 @@ function startApp(cfg, engine, opts) {
   const note = (file, r) => {
     status[file.figmaKey] = {
       at: new Date().toISOString(), summary: r.summary || '', problem: r.problem || '',
+      okAt: r.problem ? (status[file.figmaKey] || {}).okAt : new Date().toISOString(),
       threads: r.counts ? r.counts.threads : (status[file.figmaKey] || {}).threads,
       open: r.counts ? r.counts.open : (status[file.figmaKey] || {}).open
     };
   };
 
   /** Sync every connected file once. Calls made while one is running join it. */
-  function syncNow() {
-    if (running) return running;
+  function syncNow(timed) {
+    if (timed !== true) slow = false;
+    if (running) { if (!slow && hurry) hurry(); return running; }
+    slow = timed === true;
     running = (async () => {
       /* switched off by the person: nothing is read from Figma, nothing is written to a sheet */
       if (!ready() || cfg.settings.paused) return;
       const ctx = engine.context(cfg, fetchImpl, syncState);
-      for (const file of cfg.settings.files.slice()) {
+      const files = cfg.settings.files.slice();
+      for (const file of files) {
+        if (slow && files.length > 2 && file !== files[0]) {
+          await new Promise((r) => { const t = setTimeout(r, opts.pause == null ? PAUSE_BETWEEN_FILES : opts.pause); if (opts.unref) t.unref(); hurry = () => { clearTimeout(t); r(); }; });
+          hurry = null;
+          if (cfg.settings.paused) return;
+        }
         let r;
         try { r = await engine.syncFile(file, ctx); }
         catch (e) { r = { problem: e.cause ? 'Offline or Google unreachable.' : e.message }; }
@@ -57,9 +71,11 @@ function startApp(cfg, engine, opts) {
   }
   function schedule() {
     clearTimeout(timer);
+    nextAt = null;
     if (opts.loop === false) return;
-    const minutes = Math.max(1, Number(cfg.settings.interval) || 10);
-    timer = setTimeout(() => { syncNow().catch(() => {}).then(schedule); }, minutes * 60000);
+    const minutes = Math.max(1, Number(cfg.settings.interval) || 5);
+    nextAt = Date.now() + minutes * 60000;
+    timer = setTimeout(() => { syncNow(true).catch(() => {}).then(schedule); }, minutes * 60000);
     if (timer.unref && opts.unref) timer.unref();
   }
 
@@ -69,6 +85,8 @@ function startApp(cfg, engine, opts) {
       version: core.FH_VERSION, client: !!cfg.googleClient, google: !!cfg.credentials.googleRefreshToken,
       figma: !!cfg.figmaToken, interval: s.interval, bucket: core.fhBucketMode(s.bucket), syncing: !!running,
       files: s.files.map((f) => ({ key: f.figmaKey, name: f.name, sheetUrl: f.sheetUrl, figmaUrl: f.figmaUrl || 'https://www.figma.com/design/' + f.figmaKey, ...(status[f.figmaKey] || {}) })),
+      nextAt: ready() && !s.paused && nextAt ? new Date(nextAt).toISOString() : null,
+      folder: s.folder || null, toMove: s.folder ? s.files.filter((f) => f.folderId !== s.folder.id).length : 0,
       paused: !!s.paused, native, startAtLogin: autostart ? autostart.enabled() : null,
       error: lastError, errorStep: 'm2'
     };
@@ -78,7 +96,15 @@ function startApp(cfg, engine, opts) {
     '/api/client': async (b) => {
       let json;
       try { json = JSON.parse(b.json); } catch (e) { throw new Error('That is not the whole JSON file. Paste everything from { to }.'); }
-      google.parseClient(json);
+      const next = google.parseClient(json), before = cfg.googleClient && google.parseClient(cfg.googleClient);
+      if (before && before.id !== next.id) {
+        /* Google ties the sheets to the project of the client that made them */
+        const same = google.projectOf(before) && google.projectOf(before) === google.projectOf(next);
+        if (!same && cfg.settings.files.length && !b.sure) {
+          return { confirm: 'This client is from another Google project. DesignTrace could then no longer open the ' + cfg.settings.files.length + ' sheet' + (cfg.settings.files.length > 1 ? 's' : '') + ' it already made. They stay in your Drive.' };
+        }
+        cfg.saveCredentials({ googleRefreshToken: '' });
+      }
       cfg.saveGoogleClient(json);
     },
     '/api/token': async (b) => {
@@ -101,6 +127,19 @@ function startApp(cfg, engine, opts) {
       cfg.saveSettings(s);
       delete status[b.key];
     },
+    /* "Refresh the look": today's widths, colours and drop-downs on a sheet made earlier. Never the text. */
+    '/api/look': async (b) => {
+      const file = cfg.settings.files.find((f) => f.figmaKey === b.key);
+      if (!file) throw new Error('This file is not in the list any more.');
+      if (running) await running;
+      await engine.refreshLook(cfg, file, fetchImpl);
+    },
+    '/api/folder': async (b) => {
+      if (b.what === 'create') await engine.createFolder(cfg, fetchImpl);
+      else if (b.what === 'move') return engine.moveSheets(cfg, fetchImpl);
+      else if (b.what === 'forget') { const s = cfg.settings; delete s.folder; cfg.saveSettings(s); }
+      else throw new Error('Unknown request.');
+    },
     '/api/sync': async () => {
       if (cfg.settings.paused) throw new Error('Recording is off. Turn it on first.');
       await syncNow();
@@ -121,6 +160,7 @@ function startApp(cfg, engine, opts) {
       schedule();
       /* switched back on, or regrouped: catch up straight away */
       if (b.bucket != null || b.paused === false) syncNow().catch(() => {});
+      if (b.bucket != null && ready() && !s.paused) (async () => { await running; for (const f of s.files) await engine.showBucket(cfg, f, fetchImpl); })().catch(() => {});
     },
     '/api/disconnect': async (b) => {
       if (b.what === 'google') cfg.saveCredentials({ googleRefreshToken: '' });
@@ -162,7 +202,11 @@ function startApp(cfg, engine, opts) {
       }
       if (url.searchParams.get('k') !== key) return send(403, { error: 'This page was opened with an old link. Open DesignTrace again.' });
       if (req.method === 'GET' && url.pathname === '/') return send(200, page(key, native), 'text/html; charset=utf-8');
-      if (req.method === 'GET' && url.pathname === '/api/state') { 
+      if (req.method === 'GET' && url.pathname === '/guide') {
+        const guide = path.join(__dirname, '..', 'docs', 'guide.html');
+        return fs.existsSync(guide) ? send(200, fs.readFileSync(guide, 'utf8'), 'text/html; charset=utf-8') : send(404, { error: 'The guide is not in this copy.' });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/state') {
         const s = state();
         if (!url.searchParams.has('peek')) {          /* asked by the screen itself, not by the icon's menu */
           lastError = null;
@@ -180,7 +224,7 @@ function startApp(cfg, engine, opts) {
         let raw = '';
         for await (const chunk of req) { raw += chunk; if (raw.length > 200000) return send(413, { error: 'Too large.' }); }
         try { return send(200, (await actions[url.pathname](JSON.parse(raw || '{}'))) || {}); }
-        catch (e) { return send(200, { error: e.message }); }
+        catch (e) { return send(200, { error: e.message, link: e.link }); }
       }
       send(404, { error: 'Not found.' });
     } catch (e) {
@@ -193,7 +237,7 @@ function startApp(cfg, engine, opts) {
     server.once('error', (e) => reject(e.code === 'EADDRINUSE'
       ? new Error('DesignTrace is already running on this computer (port ' + opts.port + ').') : e));
     server.listen(opts.port == null ? 0 : opts.port, '127.0.0.1', () => {
-      if (opts.loop !== false) syncNow().catch(() => {}).then(schedule);
+      if (opts.loop !== false) syncNow(true).catch(() => {}).then(schedule);
       resolve({
         url: 'http://127.0.0.1:' + server.address().port + '/?k=' + key, port: server.address().port, done, syncNow,
         close: () => { clearTimeout(timer); return new Promise((r) => { server.close(r); server.closeAllConnections && server.closeAllConnections(); }); }

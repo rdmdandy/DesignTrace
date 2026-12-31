@@ -125,7 +125,12 @@ module.exports = (key, native) => `<!doctype html>
     <ol>
       <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project (any name).</li>
       <li>Enable the <a href="https://console.cloud.google.com/apis/library/sheets.googleapis.com" target="_blank" rel="noopener">Google Sheets API</a> for it.</li>
-      <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, enter an app name and your email. Choose <b>External</b>, then press <b>Publish app</b> under <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a>. Choose <b>Internal</b> only if everyone will sign in with an account of the same company; a personal Gmail is then refused.</li>
+      <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, enter an app name and your email, and choose <b>External</b>. (<b>Internal</b> only lets in accounts of the company that owns the project. With it, skip steps 4 and 5.)</li>
+      <li>Under <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener">Branding</a>, fill in these three and save. Google asks for them before you can publish. Leave the logo empty.<br>
+        Application home page: <code>https://github.com/rdmdandy/DesignTrace</code><br>
+        Privacy policy link: <code>https://github.com/rdmdandy/DesignTrace/blob/main/PRIVACY.md</code><br>
+        Authorised domain: <code>github.com</code></li>
+      <li>Under <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a>, press <b>Publish app</b>. This only lets your sign-in last longer than 7 days; it shares nothing.</li>
       <li>Under <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, create a client of type <b>Desktop app</b> and download its JSON file.</li>
       <li>Open that file in a text editor and paste all of it here:</li>
     </ol>
@@ -137,7 +142,7 @@ module.exports = (key, native) => `<!doctype html>
   <div class="body">
     <p class="hint">Your browser opens Google. You allow this app to see and edit <b>only the sheets it creates itself</b>. It cannot open anything else in your Drive.</p>
     <a class="button" target="_blank" rel="noopener" href="/google-start?k=${key}">Sign in with Google</a>
-    <p class="hint">Google says "Access blocked"? Open <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a> in the same project. If the user type is Internal, press <b>Make external</b>. If the status is Testing, press <b>Publish app</b>. Then sign in again; the JSON stays the same.</p>
+    <p class="hint">Google says "Access blocked"? Open <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a> in the same project. If the user type is Internal, press <b>Make external</b>. If the status is Testing, press <b>Publish app</b>, or add your own Google address under <b>Test users</b> (you then sign in again every 7 days). Then try again; the JSON stays the same.</p>
   </div><p class="msg" id="m2" role="status"></p></section>
 
 <section class="card" id="s3"><h2><span class="n">3</span>Connect Figma</h2>

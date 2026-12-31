@@ -202,7 +202,7 @@ test('app screen: the script in the page is valid and nothing in it is filled in
   assert.equal(scripts.length, 1);
   assert.doesNotThrow(() => new vm.Script(scripts[0]));
   assert.ok(!/innerHTML\s*=\s*[^';]*\b(f|st|r)\./.test(scripts[0]), 'file names and messages go in as text, never as HTML');
-  assert.ok(!/https?:\/\/(?!console\.cloud\.google\.com|www\.figma\.com|github\.com\/rdmdandy\/DesignTrace#)[a-z]/.test(html.replace(/http:\/\/127\.0\.0\.1/g, '')), 'no outside addresses except the Google console links, the Figma links and the help of this project');
+  assert.ok(!/https?:\/\/(?!console\.cloud\.google\.com|www\.figma\.com|github\.com\/rdmdandy\/DesignTrace(?:#|<|\/blob\/main\/PRIVACY\.md<))[a-z]/.test(html.replace(/http:\/\/127\.0\.0\.1/g, '')), 'no outside addresses except the Google console links, the Figma links and the help, home and privacy page of this project');
 });
 
 test('app: off means off, on catches up, and Quit from the screen stops the whole app', async (t) => {

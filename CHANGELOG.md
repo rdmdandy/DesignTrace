@@ -4,6 +4,9 @@
 
 - Set-up explains better when to choose External or Internal for the Google
   client, and step 2 says what to do when Google answers "Access blocked".
+- Google now wants a home page and a privacy policy link before it lets you
+  publish your client. Set-up gives the values to paste, and the new
+  `PRIVACY.md` is the page to link to.
 
 ## 0.3.5 - 2026-12-31
 

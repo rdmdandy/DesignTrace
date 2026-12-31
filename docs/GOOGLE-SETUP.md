@@ -24,15 +24,28 @@ may differ slightly from what you see.
    (Google Auth Platform, formerly "OAuth consent screen") and press Get
    started. Enter an app name and your email address.
    - **External** works with any Google account, including a personal Gmail.
-     Then, under [Audience](https://console.cloud.google.com/auth/audience),
-     press **Publish app**. While an External app is left in "Testing", Google
-     signs you out again after 7 days.
+     Choose this unless the next line fits you.
    - **Internal** only lets in accounts of the company that owns the project.
      Choose it when everyone signs in with a company account. A personal Gmail
-     is refused.
-4. **Create the client.** Open <https://console.cloud.google.com/auth/clients>,
+     is refused. With Internal, skip steps 4 and 5.
+4. **Fill in Branding.** Open <https://console.cloud.google.com/auth/branding>.
+   Google keeps the Publish button of the next step grey until these are saved,
+   even for an app only you use. Leave the logo empty: a logo starts a review.
+
+   | Field | Value |
+   |---|---|
+   | Application home page | `https://github.com/rdmdandy/DesignTrace` |
+   | Privacy policy link | `https://github.com/rdmdandy/DesignTrace/blob/main/PRIVACY.md` |
+   | Authorised domain | `github.com` |
+
+   A company can use its own site and privacy policy instead.
+5. **Publish.** Open <https://console.cloud.google.com/auth/audience> and press
+   **Publish app**. This does not list the app anywhere or share anything. It
+   only takes it out of "Testing", where just the listed test users can sign in
+   and Google signs them out again after 7 days.
+6. **Create the client.** Open <https://console.cloud.google.com/auth/clients>,
    press Create client, choose the type **Desktop app**, and create it.
-5. **Download the JSON.** Press the download button next to the new client.
+7. **Download the JSON.** Press the download button next to the new client.
    Open the file in a text editor, copy everything, and paste it into step 1 of
    the DesignTrace screen. It starts with `{"installed":{"client_id":`.
 
@@ -80,8 +93,9 @@ To disconnect: delete that folder, and remove the app at
 | Message | What to do |
 |---|---|
 | "This is not a Google OAuth client file" | Paste the whole downloaded file, from `{` to `}`. It must be a Desktop app client. |
-| "DesignTrace can only be used within its organisation" or "Error 403: org_internal" | The app is Internal and you chose an account outside that company. Open [Audience](https://console.cloud.google.com/auth/audience), press **Make external**, choose In production (or press Publish app), and sign in again. The JSON stays the same. Or sign in with your company account. |
-| Google shows "Access blocked" or "Error 403: access_denied" | The app is External and still in Testing, and your account is not a test user. Press Publish app (step 3). |
+| "DesignTrace can only be used within its organisation" or "Error 403: org_internal" | The app is Internal and you chose an account outside that company. Open [Audience](https://console.cloud.google.com/auth/audience), press **Make external**, then publish it (steps 4 and 5), and sign in again. The JSON stays the same. Or sign in with your company account. |
+| Google shows "Access blocked" or "Error 403: access_denied" | The app is External and still in Testing, and your account is not a test user. Publish it (steps 4 and 5), or add your own address under Test users on the Audience page; you then sign in again every 7 days. |
+| "Publish app" is grey: "you must complete your configuration on the Branding page" | Fill in and save the three Branding fields of step 4, then reload the Audience page. |
 | "Your Google sign-in has expired or was removed" | In DesignTrace choose **sign in again** (under Settings) and sign in. If this happens every week, the app is still in Testing. |
 | "Google Sheets API has not been used in project…" | Step 2 was skipped, or done in a different project. |
 | "Google cannot find this sheet" | The sheet was deleted. Remove its entry from `config.json` and add the Figma file again. |

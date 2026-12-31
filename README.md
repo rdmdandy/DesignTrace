@@ -325,7 +325,7 @@ Limits you should know:
   It is never written to disk.
 - Comment text that looks like a spreadsheet formula is stored as plain text.
 
-See [SECURITY.md](SECURITY.md).
+See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
 
 ## Disconnect or remove
 

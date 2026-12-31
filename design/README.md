@@ -11,6 +11,7 @@ the colours, the type, every shared component and the icon.
 - Pages: `node scripts/build.js` writes `docs/guide.html`, `system.html`, `chat-prototype.html` and
   `shared-example.html` again.
 - Chat bubbles: drawn by [`cli/chat.js`](../cli/chat.js), rules in `system.html` under Chat.
+  Everything in a bubble comes from Figma; people only sort threads and name, move or remove versions.
 
 The rules in short: calm dark greys as on the React Aria site, about 10 % pop.
 Pink means on or active, yellow is the one main action, cyan and violet only

@@ -7,14 +7,14 @@ const { prototype, example } = require('../scripts/chat-prototype.js');
 
 const evil = '<img src=x onerror=alert(1)>"\'&</style><script>alert(1)</script>';
 const data = { file: evil, me: evil, functions: [{ id: '1', name: evil, parent: '' }, { id: '2', name: 'Inside', parent: '1' }, { id: '3', name: 'Other secret part', parent: '' }],
-  threads: [{ id: 'a', fn: '2', frame: evil, resolved: '2026-03-04 16:35', items: [{ kind: 'say', who: evil, at: '2026-03-04 14:00', text: evil, likes: [evil], was: evil }, { kind: 'note', who: evil, at: '2026-03-04 14:01', text: evil }, { kind: 'version', v: evil, who: evil, at: '2026-03-04 14:02', text: evil }] },
+  threads: [{ id: 'a', fn: '2', frame: evil, resolved: '2026-03-04 16:35', items: [{ kind: 'say', who: evil, at: '2026-03-04 14:00', text: evil, reactions: [{ who: evil, emoji: ':x:' }], was: evil, edited: '2026-03-04 14:01' }, { kind: 'say', who: evil, at: '2026-03-04 14:01', text: 'Decision: ' + evil }, { kind: 'say', who: evil, at: '2026-03-04 14:01', text: 'AI update: ' + evil }, { kind: 'version', name: evil, at: '2026-03-04 14:02' }] },
     { id: 'b', fn: '3', frame: 'x', items: [{ kind: 'say', who: 'Amy', at: '2026-03-04 14:00', text: 'only for us' }] }] };
 
 test('shared file: no script, nothing from outside, and comment text can never become code', () => {
   for (const html of [C.sharePage(data, 'all', { css: '', icon: '', now: '2026-03-05 10:00' }), example()]) {
     assert.ok(!/<script|<img|<iframe|<link|\son\w+\s*=\s*[^&]*>|javascript:|url\((?!"?data:|#)/i.test(html.replace(/&lt;[\s\S]*?&gt;/g, '')));
     assert.match(html, /Content-Security-Policy" content="default-src 'none'/);
-    assert.ok(!/https?:\/\//.test(html.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '').replace(/http%3A%2F%2Fwww\.w3\.org%2F2000%2Fsvg/g, '')));
+    assert.ok(!/https?:\/\//.test(html.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '').replace(/<a class="go" href="https:\/\/www\.figma\.com\/[^"]*"/g, '').replace(/http%3A%2F%2Fwww\.w3\.org%2F2000%2Fsvg/g, '')));
   }
 });
 
@@ -29,6 +29,48 @@ test('people keep their own colour', () => {
   const d = { me: 'Dee', threads: [{ items: ['Amy', 'Ben', 'Dee', 'Chloe', 'Dan', 'Amy'].map((who, i) => ({ kind: 'say', who, at: '2026-03-04 14:0' + i })) }] };
   assert.deepEqual(C.people(d), ['Amy', 'Ben', 'Chloe', 'Dan']);
   assert.equal(new Set(C.people(d).map((p) => C.tone(p, C.people(d)))).size, 4);
+});
+
+const say = (who, at, text, more) => ({ kind: 'say', who, at: '2026-03-' + at, text, ...more });
+const drawn = (threads, o) => C.flow({ me: 'Dee', functions: [], threads }, threads, o);
+
+test('votes: reactions in Figma become yes, no and needs thinking, once per person', () => {
+  const m = { reactions: [[':white_check_mark:', 'Amy'], [':+1::skin-tone-2:', 'Amy'], [':+1:', 'Ben'], [':x:', 'Dan'], [':thinking_face:', 'Chloe'], [':heart:', 'Eve']].map(([emoji, who]) => ({ emoji, who })) };
+  assert.deepEqual(C.votes(m).map((v) => [v.sign, v.who]), [['✅', ['Amy', 'Ben']], ['❌', ['Dan']], ['🤔', ['Chloe']]]);
+});
+
+test('state: follows Figma, also for a thread of one comment', () => {
+  const one = { id: 'a', items: [say('Amy', '04 10:00', 'Hi')] }, ai = { id: 'b', items: [say('Dee', '04 10:00', 'AI update: done')] };
+  assert.deepEqual([one, ai, { ...one, resolved: '2026-03-04 11:00' }, { ...ai, resolved: '2026-03-04 11:00' }].map((t) => C.state(t).short), ['Open', '✦ AI updated', '✓ Resolved', '✓ Resolved · AI']);
+  assert.ok(drawn([one]).includes('Still open') && drawn([{ ...one, resolved: '2026-03-04 11:00' }]).includes('✓ Resolved in Figma · 11:00'));
+});
+
+test('every thread links to its place in Figma, and to nowhere else', () => {
+  const one = { id: 'a', items: [say('Amy', '04 10:00', 'Hi')] }, link = 'https://www.figma.com/design/k/?node-id=1-2#77';
+  assert.ok(drawn([{ ...one, link }]).includes('href="' + link + '"'));
+  ['javascript:alert(1)', 'https://www.figma.com.evil.test/', undefined].forEach((bad) => assert.ok(!drawn([{ ...one, link: bad }]).includes('class="go"')));
+});
+
+test('date and version share one line, and a date is not repeated across threads', () => {
+  const v = (name, at) => ({ kind: 'version', name, at: '2026-03-' + at }), marks = (h) => (h.match(/class="mark"/g) || []).length;
+  assert.equal(marks(drawn([{ id: 'a', items: [v('v1', '04 09:00'), say('Amy', '04 10:00', 'x')] }, { id: 'b', items: [say('Ben', '04 11:00', 'y')] }])), 1);
+  // a version at the end of one thread joins the next day's line
+  const two = drawn([{ id: 'a', items: [say('Amy', '04 10:00', 'x'), v('v2', '04 12:00')] }, { id: 'b', items: [say('Ben', '05 11:00', 'y')] }]);
+  assert.equal(marks(two), 2);
+  assert.match(two, /Thu 5 March 2026<\/span><span class="ver"[^>]*><b>v2<\/b> <small>Wed 4 March 2026/);
+});
+
+test('edited: the first text is its own bubble, higher up, and the new one links to it', () => {
+  const h = drawn([{ id: 'a', items: [say('Dan', '04 10:00', 'new text', { was: 'old text', edited: '2026-03-04 12:00' }), say('Amy', '04 11:00', 'between')] }]);
+  assert.ok(h.indexOf('old text') < h.indexOf('between') && h.indexOf('between') < h.indexOf('new text'));
+  assert.ok(h.includes('id="first-a:0"') && h.includes('href="#first-a:0"') && !h.includes('<details'));
+});
+
+test('search: finds comments by word, person and frame, and the first text of an edited one', () => {
+  const t = [{ id: 'a', frame: 'Card form', items: [say('Dan', '04 10:00', 'Legal agrees.', { was: 'I will ask legal.', edited: '2026-03-04 12:00' }), say('Amy', '04 11:00', 'Fine')] }], refs = (q) => C.search(t, q).map((h) => h.ref + (h.old ? ' old' : ''));
+  assert.deepEqual(refs('legal'), ['a:0', 'a:0 old']);
+  assert.deepEqual(refs('amy card'), ['a:1']);
+  assert.deepEqual([refs('nothing'), refs('  ')], [[], []]);
 });
 
 test('prototype: its scripts are valid', () => {

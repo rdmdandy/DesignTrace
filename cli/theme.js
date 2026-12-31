@@ -142,4 +142,30 @@ const css = `
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;
 
-module.exports = { BRAND, TOKENS, FONT, DISPLAY, css, icon, iconMac, iconMenuBar, squiggle, chevron, party };
+/**
+ * The chat. Grey, left: other people. Pink, right: the person whose copy this is.
+ * Cyan: a decision note, kept in DesignTrace and not in Figma. Violet: a new version.
+ */
+const chatCss = `
+  .chat { display: flex; flex-direction: column; gap: 10px; } .txt { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .say { display: flex; gap: 10px; align-items: flex-end; max-width: min(82%, 560px); } .say.mine { align-self: flex-end; } .say.more { margin-top: -6px; }
+  .av { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 800 12px/1 var(--display); color: var(--ink); } .say.more .av { visibility: hidden; }
+  .av.t1 { background: var(--yellow); } .av.t2 { background: #a792ff; } .av.t3 { background: #ffb08a; } .av.t4 { background: #7fe0b0; } .av.t5 { background: #9cc7ff; } .av.t6 { background: #dcd3bd; }
+  .bub { position: relative; min-width: 0; background: var(--raised); border-radius: 20px 20px 20px 6px; padding: 9px 15px 8px; } .mine .bub { background: var(--pink); color: var(--ink); border-radius: 20px 20px 6px 20px; } .say.more .bub { border-top-left-radius: 8px; } .mine.more .bub { border-radius: 20px 8px 6px 20px; }
+  .bub b { display: block; font: 700 13px/1.5 var(--display); } .bub small, .note small { display: block; font-size: 12px; line-height: 1.4; margin-top: 2px; color: var(--soft); } .mine .bub small { color: var(--ink); text-align: right; }
+  .bub.gone { background: none; border: 1px dashed var(--line); } .mine .bub.gone { background: none; color: var(--text); border-color: var(--pink); } .mine .bub.gone small { color: var(--soft); } .bub details { font-size: 13px; margin-top: 4px; } .bub summary { cursor: pointer; text-decoration: underline; }
+  .like { display: inline-block; margin: 6px 0 2px; background: var(--base); color: var(--text); border-radius: 99px; padding: 2px 10px; font-size: 12.5px; }
+  .note { align-self: center; width: min(100%, 520px); background: var(--cyan); color: var(--ink); border-radius: 16px; padding: 11px 18px; margin: 6px 0; } .note b { display: block; font: 800 14px/1.5 var(--display); } .note small { color: var(--ink); }
+  .mark { display: flex; align-items: center; gap: 14px; margin: 8px 0; font-size: 13px; color: var(--soft); text-align: center; } .mark::before, .mark::after { content: ""; flex: 1; border-top: 1px solid var(--faint); } .mark.version span { background: var(--violet); color: #fff; border-radius: 99px; padding: 5px 16px; font-size: 14px; } .mark.version b { font: 800 15px/1 var(--display); margin-right: 4px; } .mark.done span { color: var(--ok); }
+`;
+
+/** Everything a shared file needs, on top of the colours above. */
+const shareCss = `${chatCss}
+  .shared header { display: flex; gap: 14px; align-items: center; padding: 16px 28px; } .shared header b { display: block; font: 800 19px/1.3 var(--display); } .shared header small { color: var(--soft); font-size: 13.5px; }
+  .cols { display: grid; grid-template-columns: 250px minmax(0, 1fr); } .shared nav { padding: 20px 14px 20px 20px; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; } .shared nav a { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; } .shared nav a:hover { background: var(--raised); } .shared nav span { color: var(--soft); }
+  .shared main { background: var(--base); border-radius: 16px 0 0 0; min-height: 100vh; padding: 36px 40px 80px; } .shared main > * { max-width: 760px; } .shared h1 { font-size: 36px; margin-bottom: 24px; } .shared article { margin: 0 0 36px; } .where { display: flex; gap: 12px; align-items: center; font-weight: 600; margin: 0 0 6px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } .shared nav { position: static; padding: 0 12px 12px; } .shared main { border-radius: 16px 16px 0 0; padding: 24px 18px 60px; } .shared header { padding: 14px 18px; } .say { max-width: 92%; } }
+  @media print { .shared nav { display: none; } .cols { display: block; } .say, .note, .mark { break-inside: avoid; } .shared, .shared main { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+`;
+
+module.exports = { chatCss, shareCss, BRAND, TOKENS, FONT, DISPLAY, css, icon, iconMac, iconMenuBar, squiggle, chevron, party };

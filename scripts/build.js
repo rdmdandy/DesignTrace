@@ -31,7 +31,8 @@ function build() {
 
 module.exports = { build };
 
-const FILES = { 'google-sheet/Code.gs': build, 'docs/guide.html': require('./guide.js'), 'design/system.html': require('./design-page.js') };
+const FILES = { 'google-sheet/Code.gs': build, 'docs/guide.html': require('./guide.js'), 'design/system.html': require('./design-page.js'),
+  'design/chat-prototype.html': require('./chat-prototype.js').prototype, 'design/shared-example.html': require('./chat-prototype.js').example };
 
 if (require.main === module) {
   const check = process.argv.includes('--check');

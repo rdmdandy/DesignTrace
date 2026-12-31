@@ -19,7 +19,7 @@ function fakeWorld() {
   const json = (status, body) => ({ status, json: async () => body, headers: { get: () => null } });
   const parseRange = (r) => {
     const m = /^(.+)!([A-Z]+)(\d+):([A-Z]+)(\d*)$/.exec(r);
-    return { tab: m[1].replace(/^'(.+)'$/, '$1'), c0: colNum(m[2]), r0: +m[3], c1: colNum(m[4]), r1: m[5] ? +m[5] : Infinity };
+    return { tab: m[1].replace(/^'(.+)'$/, '$1').replace(/''/g, "'"), c0: colNum(m[2]), r0: +m[3], c1: colNum(m[4]), r1: m[5] ? +m[5] : Infinity };
   };
   w.cell = (id, tab, row, col) => (((w.books[id].tabs[tab].cells[row - 1]) || [])[col - 1]);
   w.type = (id, tab, row, col, value) => { const t = w.books[id].tabs[tab]; (t.cells[row - 1] || (t.cells[row - 1] = []))[col - 1] = value; };
@@ -80,7 +80,7 @@ function fakeWorld() {
     const m = /^\/v4\/spreadsheets(?:\/([^/:]+))?(?:\/values)?(?::(\w+))?$/.exec(u.pathname);
     const book = m[1] && w.books[m[1]];
     const meta = (b) => ({ spreadsheetId: b.id, properties: { timeZone: b.timeZone },
-      sheets: Object.values(b.tabs).map((t) => ({ properties: { title: t.title, sheetId: t.sheetId, gridProperties: { rowCount: t.rowCount } }, ...(t.groups ? { columnGroups: t.groups } : {}) })) });
+      sheets: Object.values(b.tabs).map((t) => ({ properties: { title: t.title, sheetId: t.sheetId, gridProperties: { rowCount: t.rowCount } }, ...(t.groups ? { columnGroups: t.groups } : {}), ...(t.rules ? { conditionalFormats: t.rules } : {}) })) });
     if (!m[1]) {
       const b = { id: 'sheet' + w.nextId++, title: body.properties.title, timeZone: body.properties.timeZone, tabs: {} };
       body.sheets.forEach((s, i) => { b.tabs[s.properties.title] = { title: s.properties.title, sheetId: 100 + i, rowCount: s.properties.gridProperties.rowCount, cells: [] }; });
@@ -90,6 +90,8 @@ function fakeWorld() {
     if (!book) return json(404, { error: { message: 'Requested entity was not found.' } });
     if (!m[2]) return json(200, meta(book));
     if (m[2] === 'batchUpdate' && body.requests) {
+      const bad = body.requests.findIndex((r) => w.refuse && r[w.refuse]);
+      if (bad >= 0) return json(400, { error: { message: 'Invalid requests[' + bad + '].' + w.refuse + ': simulated' } });
       w.requests.push(...body.requests);
       body.requests.forEach((r) => w.formats.push(Object.keys(r)[0] + (r.setBasicFilter ? ':' + r.setBasicFilter.filter.range.sheetId : '')));
       const replies = body.requests.map((r) => {
@@ -102,6 +104,16 @@ function fakeWorld() {
           const t = Object.values(book.tabs).find((x) => x.sheetId === r.addDimensionGroup.range.sheetId);
           assert.ok(!t.groups, 'a second group would be stacked on the first');
           t.groups = [r.addDimensionGroup];
+        }
+        if (r.addConditionalFormatRule) {
+          const t = Object.values(book.tabs).find((x) => x.sheetId === r.addConditionalFormatRule.rule.ranges[0].sheetId);
+          (t.rules || (t.rules = [])).push(r.addConditionalFormatRule.rule);
+        }
+        if (r.sortRange) {
+          const { range, sortSpecs } = r.sortRange, t = Object.values(book.tabs).find((x) => x.sheetId === range.sheetId);
+          const rows = t.cells.slice(range.startRowIndex, range.endRowIndex), c = sortSpecs[0].dimensionIndex;
+          rows.sort((x, y) => String(x[c]).toLowerCase() < String(y[c]).toLowerCase() ? -1 : 1);
+          t.cells.splice(range.startRowIndex, rows.length, ...rows);
         }
         if (r.appendDimension) Object.values(book.tabs).find((t) => t.sheetId === r.appendDimension.sheetId).rowCount += r.appendDimension.length;
         return {};

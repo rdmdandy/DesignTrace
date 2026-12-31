@@ -52,12 +52,13 @@ const PAGES = [
     <div><h2>v2</h2>${form(2)}</div><div class="why">${bubble('Ben', 'On mobile this is too narrow. v1 was better there.', '', 'Agreed: Chloe')}${arrow}</div><div><h2>v3</h2>${form(3)}</div></div>
     <div class="answer"><p>Three months later, in the Timeline tab:</p><p class="big">"v3 stacks the fields on mobile because Ben found v2 too narrow. v2 moved CVV up because Amy could not find it."</p></div>`],
 
-  ['Your sheet', `<div class="two wide"><div><p class="big">You do not have to fill in anything.</p><p>Grey columns are filled in for you. Yellow columns are yours, and optional: use them when a comment matters.</p>
-    <ol class="steps"><li>${n(1)}<span><b>Function.</b> The part of the product, such as Checkout.</span></li><li>${n(2)}<span><b>Led to version.</b> When the comment changed the design.</span></li><li>${n(3)}<span><b>Timeline.</b> Open it when someone asks why.</span></li></ol></div>
-    <div><table class="sheet"><thead><tr><th>Created</th><th>From</th><th>Comment</th><th class="y">Function</th><th class="y">Led to</th><th>Status</th></tr></thead><tbody>
-    <tr><td>4 Mar 14:32</td><td>Amy</td><td>I cannot find the CVV field.</td><td class="y">Checkout</td><td class="y">v2</td><td>Resolved</td></tr><tr><td>4 Mar 16:45</td><td>Ben</td><td>v1 was better on mobile.</td><td class="y">Checkout</td><td class="y">v3</td><td>Resolved</td></tr><tr><td>5 Mar 09:10</td><td>Chloe</td><td>Can we show the total here?</td><td class="y"></td><td class="y"></td><td>Open</td></tr></tbody></table>
-    <div class="tabs"><b>Start here</b><b>Inbox</b><b>Functions</b><b>Versions</b><b>Timeline</b><b>Log</b><b>Raw</b></div>
-    <dl><dt>Inbox</dt><dd>every comment thread, one row each</dd><dt>Functions, Versions</dt><dd>your product tree and what changed</dd><dt>Timeline</dt><dd>the story, built for you</dd><dt>Log, Raw</dt><dd>the full history; leave these alone</dd></dl></div></div>`],
+  ['Your sheet', `<p class="big">Type in one place, and only when a comment matters. The rest builds itself.</p>
+    <div class="sort"><div><table class="sheet"><thead><tr><th>From</th><th>Comment</th><th class="y">Function</th></tr></thead><tbody>
+    <tr><td>Amy</td><td>I cannot find the CVV field.</td><td class="y">Checkout / Card form</td></tr><tr><td>Ben</td><td>Can we show the card logos?</td><td class="y">Checkout / Card form</td></tr><tr><td>Chloe</td><td>Do we still need promo codes?</td><td class="y">Checkout / Promo code</td></tr></tbody></table>
+    <p><b>Inbox:</b> you type a Function. A slash makes a level.</p></div>${arrow}
+    <div><ul class="tree"><li><b>Checkout</b></li><li><span>Card form</span><small>2 comments</small></li><li><span>Promo code</span><small>1 comment</small></li></ul><p><b>Functions:</b> the tree of your product appears at the next sync.</p></div></div>
+    <div class="alltabs"><p><b>Start here</b>This help, in the sheet</p><p class="you"><b>Inbox</b>Every comment. Yellow columns are yours</p><p><b>Functions</b>The tree, with counts</p><p><b>Versions</b>v1, v2 and what caused them</p><p><b>Timeline</b>The story. Open it at "why?"</p><p><b>Log, Raw</b>Full history. Leave alone</p></div>
+    <p class="soft">DesignTrace makes all these tabs for you. Move, rename, colour or hide them as you like, and add your own. Only leave the columns inside them where they are.</p>`],
 
   ['Set it up once', `<p class="big">Four steps on one screen. The app shows a picture and a link for each.</p>
     <div class="four"><div>${n(1)}<h2>Your own Google client</h2><p>The long one: about 10 minutes in Google Cloud. If you do not use a company account, add yourself as a <b>test user</b>, or Google will block the sign-in.</p></div>
@@ -87,7 +88,7 @@ const css = `${t.css}
   .page:last-child { break-after: auto; } .page > header, .page > footer { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--soft); } .page > header span { display: flex; gap: 8px; align-items: center; }
   .page > footer { margin-top: auto; } .body { margin: auto 0; position: relative; } .party { transform: scale(.8); transform-origin: top right; opacity: .9; }
   h1 { font-size: 50px; margin: 7mm 0 0; position: relative; } h2 { font-size: 21px; margin: 0 0 6px; } p { margin: 0 0 14px; } .big { font-size: 23px; line-height: 1.4; max-width: 46ch; text-wrap: balance; } .soft { color: var(--soft); max-width: 95ch; } code { font-size: 14px; white-space: nowrap; }
-  .two { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16mm; align-items: center; } .two.wide { grid-template-columns: 1fr 1.65fr; gap: 12mm; } .two.even { grid-template-columns: 1fr 1fr; align-items: stretch; gap: 8mm; }
+  .two { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16mm; align-items: center; } .two.even { grid-template-columns: 1fr 1fr; align-items: stretch; gap: 8mm; }
   .plain { padding-left: 20px; margin: 0 0 18px; } .plain li { margin: 8px 0; } .plain li::marker { color: var(--pink); }
   .bubble { background: var(--cream); color: var(--ink); border-radius: 20px 20px 20px 4px; padding: 12px 18px; max-width: 360px; display: grid; } .bubble b { font: 800 14px/1.5 var(--display); } .bubble small { font-size: 13px; opacity: .75; }
   .bubble.dim { opacity: .45; margin-left: 48px; } .bubble.ask { background: var(--pink); } .fade { display: grid; gap: 14px; justify-items: start; } time { font-size: 14px; color: var(--soft); } .fade time + .ask { margin-left: 24px; }
@@ -100,8 +101,9 @@ const css = `${t.css}
   .answer { background: var(--violet); border-radius: 20px; padding: 16px 26px; } .answer p { margin: 0; } .answer .big { max-width: none; font-weight: 600; }
   .steps { list-style: none; padding: 0; margin: 0; } .steps li { display: flex; gap: 14px; margin: 14px 0; } .steps .n { margin-top: -2px; }
   .sheet { background: #fff; color: #222; font: 13px/1.4 Arial, sans-serif; border-radius: 10px 10px 0 0; overflow: hidden; } .sheet th, .sheet td { border: 1px solid #ddd; padding: 8px; text-align: left; vertical-align: top; } .sheet th { background: #e8eaed; } .sheet td.y { background: #fffdf5; } .sheet th.y { background: #fff2cc; }
-  .tabs { background: #eef0f4; color: #333; font: 13px Arial, sans-serif; display: flex; gap: 2px; padding: 0 8px; border-radius: 0 0 10px 10px; margin-bottom: 18px; } .tabs b { font-weight: 400; padding: 8px 10px; } .tabs b:nth-child(2) { background: #fff; font-weight: 700; }
-  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; font-size: 16px; } dt { font-weight: 700; } dd { margin: 0; color: var(--soft); }
+  .sort { display: grid; grid-template-columns: 1.7fr auto 1fr; gap: 24px; align-items: center; margin: 6mm 0 8mm; } .sort p { margin: 10px 0 0; font-size: 16px; } .sort .sheet { border-radius: 10px; font-size: 15px; } .sort .sheet td.y { background: #fff2cc; font-weight: 700; }
+  .tree { list-style: none; margin: 0; padding: 18px 22px; background: var(--violet); border-radius: 18px; } .tree li { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 0; } .tree b { font: 800 20px/1.4 var(--display); } .tree li + li { padding-left: 22px; border-left: 3px solid var(--cream); margin-left: 6px; }
+  .alltabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 0 0 6mm; } .alltabs p { margin: 0; background: var(--card); padding: 12px 14px; font-size: 14px; line-height: 1.4; color: var(--soft); border-radius: 0 0 12px 12px; } .alltabs b { display: block; color: var(--text); font: 800 16px/1.5 var(--display); } .alltabs .you { background: #fff2cc; color: var(--ink); } .alltabs .you b { color: var(--ink); }
   .four { display: grid; grid-template-columns: 1.45fr 1fr 1fr 1fr; gap: 9mm; margin: 9mm 0; } .four .n { width: 52px; height: 52px; font-size: 22px; margin-bottom: 14px; } .four p { font-size: 16px; }
   .os { background: var(--card); border-radius: 20px; padding: 24px 28px; } .os h2 { font-size: 30px; } .os .big { color: var(--yellow); } .os p:last-child { font-size: 15px; margin: 0; } .os ~ .os .big { color: var(--cyan); } .two.even { margin-bottom: 9mm; }
   .ledger > div { border-left: 6px solid var(--yellow); padding: 2px 0 2px 20px; margin: 0 0 26px; } .ledger > div:nth-child(2) { border-color: var(--cyan); } .ledger > div:nth-child(3) { border-color: var(--pink); } .ledger h2 { font-size: 24px; } .ledger p { margin: 0; }
@@ -110,8 +112,8 @@ const css = `${t.css}
   .cover { display: grid; grid-template-columns: 300px 1fr; gap: 18mm; align-items: center; } .cover h1 { font-size: 68px; margin: 0 0 20px; } .first .party { transform: scale(1.25); opacity: 1; } .first { background: var(--shell); }
   @media screen and (max-width: 1130px) {
     .page { width: 100%; height: auto; min-height: 0; padding: 28px 22px 32px; margin-bottom: 14px; } .page > footer { margin-top: 28px; } .body { margin: 24px 0 0; } h1, .cover h1 { font-size: clamp(34px, 7vw, 50px); margin-top: 24px; } .party { display: none; }
-    .two, .two.wide, .two.even, .facts, .four, .flow, .cover { grid-template-columns: minmax(0, 1fr); gap: 28px; } .flow .arrow { margin: 0 auto; transform: rotate(90deg); } .flow > div { max-width: 420px; } .cover > svg { width: 160px; height: 160px; }
-    .story { grid-template-columns: minmax(0, 1fr); max-width: 340px; } .story .arrow { transform: rotate(90deg); margin: 12px; } .scroll, .two > div { min-width: 0; } .sheet, .who { display: block; overflow-x: auto; } .tabs { overflow-x: auto; }
+    .two, .two.even, .facts, .four, .flow, .cover, .sort { grid-template-columns: minmax(0, 1fr); gap: 28px; } .alltabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .flow .arrow, .sort .arrow { margin: 0 auto; transform: rotate(90deg); } .flow > div { max-width: 420px; } .cover > svg { width: 160px; height: 160px; }
+    .story { grid-template-columns: minmax(0, 1fr); max-width: 340px; } .story .arrow { transform: rotate(90deg); margin: 12px; } .scroll, .two > div { min-width: 0; } .sheet, .who { display: block; overflow-x: auto; }
   }
   @media print { .page { margin: 0; } }`;
 

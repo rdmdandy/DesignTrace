@@ -45,6 +45,9 @@ function makeWorld() {
     setFrozenRows() {}
     setColumnWidth(c, w) { if (!(w > 0)) throw new Error('Bad width'); }
     setHiddenGridlines() {}
+    getName() { return this.name; }
+    getConditionalFormatRules() { return this.colours || []; }
+    setConditionalFormatRules(r) { this.colours = r; }
     hideColumns(c) { this.hidden.add(c); }
     showColumns(c) { this.hidden.delete(c); }
     getColumnGroupDepth() { return this.group; }
@@ -83,6 +86,7 @@ function makeWorld() {
         getDisplayValues() { const out = []; each((r, c2, i) => { (out[i] || (out[i] = [])).push(show(get(r, c2))); }); return out; },
         getDisplayValue() { return show(get(row - 1, col - 1)); },
         setNumberFormat(f) { each((r, c2) => { (sheet.formats[r] || (sheet.formats[r] = []))[c2] = f; }); return self; },
+        sort(c) { const part = sheet.cells.slice(row - 1, row - 1 + rows); part.sort((x, y) => (show(x[c - 1]).toLowerCase() < show(y[c - 1]).toLowerCase() ? -1 : 1)); sheet.cells.splice(row - 1, part.length, ...part); return self; },
         clearContent() { each((r, c2) => { if (sheet.cells[r]) sheet.cells[r][c2] = ''; }); return self; },
         setNote(n) { sheet.note = n; (sheet.notes || (sheet.notes = {}))[row + ',' + col] = n; return self; },
         shiftColumnGroupDepth(n) { sheet.group += n; return self; },
@@ -104,6 +108,7 @@ function makeWorld() {
   const ss = {
     getSheetByName: (n) => world.sheets.find((s) => s.name === n) || null,
     insertSheet: (n, at) => { const s = new Sheet(n); world.sheets.splice(at == null ? world.sheets.length : at, 0, s); return s; },
+    getSheets: () => world.sheets.slice(),
     getSpreadsheetTimeZone: () => 'UTC',
     toast: (m) => world.toasts.push(m)
   };
@@ -124,7 +129,7 @@ function makeWorld() {
   };
   const context = {
     console,
-    SpreadsheetApp: { getActiveSpreadsheet: () => ss, getUi: () => ui, newDataValidation: () => chain() },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss, getUi: () => ui, newDataValidation: () => chain(), newConditionalFormatRule: () => chain() },
     PropertiesService: { getDocumentProperties: () => props(world.docProps), getUserProperties: () => props(world.userProps) },
     LockService: { getDocumentLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     ScriptApp: {
@@ -347,4 +352,33 @@ test('the look: hidden and folded columns, lists only on filled rows, and a refr
   w.prompts = ['week'];
   w.run('fhChooseBucket');
   assert.deepEqual([...inbox.hidden], [1], 'the Bucket column shows when it says more than the date');
+});
+
+test('tabs may be renamed; a moved column stops the sync before anything is written', () => {
+  const w = setUp(), inbox = w.tab('Inbox');
+  inbox.type('1001', 5, 'Shop / Pay');
+  inbox.type('1004', 5, 'Shop / Codes');
+  w.run('fhAutoSync');
+  assert.deepEqual(w.tab('Functions').body().map((r) => r[0]), ['Shop', 'Shop / Codes', 'Shop / Pay']);
+  inbox.type('1002', 5, 'Shop / Cards');
+  w.run('fhAutoSync');
+  assert.deepEqual(w.tab('Functions').body().map((r) => r[0]), ['Shop', 'Shop / Cards', 'Shop / Codes', 'Shop / Pay'], 'a later one goes to its place in the tree');
+
+  inbox.name = 'Feedback of the team';
+  w.tab('Functions').name = 'Product map';
+  w.serve(scenario.syncs[1].figma);
+  w.run('fhAutoSync');
+  assert.equal(w.sheets.length, 7, 'no second Inbox');
+  assert.equal(inbox.body().length, 5);
+
+  const before = JSON.stringify(w.sheets.map((s) => s.cells));
+  inbox.cells.forEach((r) => r.splice(5, 0, ''));
+  const shifted = JSON.stringify(w.sheets.map((s) => s.cells));
+  w.run('fhAutoSync');
+  assert.match(w.docProps.fh_status, /A column was added, moved or deleted in the tab "Inbox"/);
+  assert.equal(JSON.stringify(w.sheets.map((s) => s.cells)), shifted);
+  inbox.cells.forEach((r) => r.splice(5, 1));
+  w.run('fhAutoSync');
+  assert.equal(JSON.stringify(w.sheets.map((s) => s.cells)), before, 'put back: it goes on as if nothing happened');
+  assert.doesNotMatch(w.docProps.fh_status, /PROBLEM/);
 });

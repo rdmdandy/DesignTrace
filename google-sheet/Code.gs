@@ -47,7 +47,7 @@ var FH_SCHEMA = [
     /* Frame ... Latest change: folded away behind the [+] above the columns */
     foldCols: [13, 16],
     notes: {
-      5: 'Optional. Which part of the product is this about? Type a name such as "Checkout" or "Checkout / Card form". Next time, pick it from the list.',
+      5: 'Optional. Which part of the product is this about?\n\nCheckout\nCheckout / Card form\nCheckout / Promo code\n\nA slash makes a level. Type it once, then pick it from the list. The Functions tab builds the tree at the next sync.',
       6: 'Optional. The version people were looking at, for example v1.',
       7: 'Optional. If this comment changed the design, the version it led to, for example v2.',
       8: 'Optional. What you decided and why, in a few words.',
@@ -69,7 +69,10 @@ var FH_SCHEMA = [
     wide: [0, 4],
     widths: [240, 90, 110, 110, 280, 90, 80, 70, 130],
     hideCols: [],
-    notes: { 0: 'Made for you when you type a Function in the Inbox. You can also add your own here.' },
+    notes: {
+      0: 'Builds itself from the Function column of Inbox. "Checkout / Card form" is a part of "Checkout". You can also add your own at the bottom.',
+      6: 'Comments filed under exactly this function. Its parts have their own rows.'
+    },
     lists: { 1: ['Focus', 'Side'] }
   },
   {
@@ -117,28 +120,69 @@ var FH_SCHEMA = [
 ];
 
 /* The first tab of a new sheet. Plain help text: the sync never reads or writes it.
-   Each row: [kind, mark, text]. Kinds: title, lead, step, note, head, user, bot. */
+   Each row: [kind, mark, text, second text]. Kinds: title, lead, head, note, tab, ex, exhead, tree, step, user, bot. */
 var FH_START_TAB = 'Start here';
 var FH_START = [
   ['title', '', 'You don\'t have to fill in anything'],
   ['lead', '', 'Every Figma comment, reply and resolve lands in the Inbox tab by itself.'],
   ['note', '', ''],
-  ['step', '1', 'When a comment matters, give it a Function'],
-  ['note', '', 'Type a name such as Checkout. Next time, pick it from the list.'],
-  ['step', '2', 'When it changed the design, add "Led to version"'],
-  ['note', '', 'For example v2.'],
-  ['step', '3', 'When someone asks why, open Timeline'],
-  ['note', '', 'Filter by Function to see v1, the comment, then v2.'],
+  ['head', '', 'The tabs at the bottom are all made for you'],
+  ['tab', 'You', 'Inbox', 'Every comment, one row each. The only tab you need to type in, and only when a comment matters.'],
+  ['tab', '', 'Functions', 'The parts of your product, big to small, with the number of comments. Builds itself from what you type in Inbox.'],
+  ['tab', '', 'Versions', 'v1, v2, v3 of each function, and which comment caused it. Builds itself too. You can add what changed.'],
+  ['tab', '', 'Timeline', 'The story of each function: version, comment, next version. Open this one to answer "why?"'],
+  ['tab', '', 'Log', 'The full history. Please leave Log and Raw alone.'],
+  ['note', '', ''],
+  ['head', '', 'Sort comments by function: use a slash to make a level'],
+  ['exhead', '', 'A comment in Inbox', 'What you type in its yellow Function column'],
+  ['ex', '1', 'I cannot find the CVV field', 'Checkout / Card form'],
+  ['ex', '2', 'Can we show the card logos?', 'Checkout / Card form'],
+  ['ex', '3', 'Do we still need promo codes?', 'Checkout / Promo code'],
+  ['note', '', 'After the next sync, the Functions tab shows this:'],
+  ['tree', '', 'Checkout', 'the big part, added for you'],
+  ['tree', '', 'Checkout / Card form', '2 comments'],
+  ['tree', '', 'Checkout / Promo code', '1 comment'],
+  ['note', '', 'Next time, pick the name from the list. A new comment on the same frame gets its Function by itself.'],
+  ['note', '', 'To rename a function, change it in Inbox, Functions and Versions.'],
+  ['note', '', ''],
+  ['head', '', 'When a comment changed the design'],
+  ['note', '', 'In Inbox, type v1 under "About version" and v2 under "Led to version". Timeline then shows v1, the comment, v2.'],
+  ['note', '', ''],
+  ['head', '', 'Can I change the tabs?'],
+  ['note', '', 'Yes. Move, rename, colour or hide them, and add tabs of your own.'],
+  ['note', '', 'Only do not add, move or delete columns inside these tabs. DesignTrace would stop and ask you to undo it.'],
   ['note', '', ''],
   ['head', '', 'Colours'],
   ['user', '', 'Yellow: yours, optional'],
   ['bot', '', 'Grey: filled in for you'],
   ['note', '', ''],
-  ['head', '', 'New comment not here yet?'],
-  ['note', '', 'Figma is checked every few minutes. To check now, press Sync now in DesignTrace.'],
-  ['head', '', 'Please leave alone'],
-  ['note', '', 'Log and Raw. They are the full history.']
+  ['head', '', 'Typed something, or a new comment is not here yet?'],
+  ['note', '', 'DesignTrace looks every few minutes. To see it now, press Sync now in DesignTrace.']
 ];
+
+/** Is this the header row of that tab? Finds a tab again after a person renamed it. */
+function fhIsTab(spec, row) {
+  var names = (row || []).map(function (v) { return fhStr(v).trim(); });
+  var same = spec.headers.filter(function (h) { return names.indexOf(h) >= 0; }).length;
+  return same >= spec.headers.length * 0.7;
+}
+
+/**
+ * Column positions are fixed, so a column that was added, moved or deleted would put notes
+ * in the wrong place. Says what to undo, or '' when all is well. Other header names are fine.
+ */
+function fhMovedColumn(spec, row) {
+  var names = (row || []).map(function (v) { return fhStr(v).trim(); });
+  for (var i = 0; i < spec.headers.length; i++) {
+    var at = names.indexOf(spec.headers[i]);
+    if (at >= 0 && at !== i && names[i] !== spec.headers[i]) {
+      return 'A column was added, moved or deleted in the tab "' + spec.name + '" of the sheet: "' + spec.headers[i] +
+        '" should be column ' + (i + 1) + ' and is now column ' + (at + 1) + '. Undo that in the sheet (Edit > Undo, or move it back). ' +
+        'Until then nothing is written, so nothing gets mixed up.';
+    }
+  }
+  return '';
+}
 
 var FH_AGREE_EMOJI = [':+1:', ':thumbsup:', ':white_check_mark:', ':heavy_check_mark:',
   ':ok_hand:', ':100:', '👍', '✅'];
@@ -833,6 +877,14 @@ function fhPlanSync(input) {
      interruption anywhere before this point costs nothing. */
   rawOps.forEach(function (o) { ops.push(o); });
 
+  /* 8. Keep Functions in tree order. Only when it was: a person's own order is left alone. */
+  if (newFunctions.length) {
+    var inOrder = function (list) {
+      return list.every(function (f, i) { return !i || fhComparePaths(list[i - 1].path, f.path) <= 0; });
+    };
+    if (!inOrder(functions) && inOrder(functions.filter(function (f) { return f.rowNum; }))) ops.push({ op: 'sort', tab: 'Functions' });
+  }
+
   return {
     ops: ops, events: events, firstSync: firstSync, summary: fhSummary(events),
     counts: { threads: threads.length, open: threads.filter(function (t) { return t.open; }).length }
@@ -922,7 +974,7 @@ function fhBuildTimeline(functions, versionsOf, threadsOf, links, S) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     FH_VERSION: FH_VERSION, FH_SCHEMA: FH_SCHEMA, FH_ZWSP: FH_ZWSP,
-    FH_START_TAB: FH_START_TAB, FH_START: FH_START,
+    FH_START_TAB: FH_START_TAB, FH_START: FH_START, fhIsTab: fhIsTab, fhMovedColumn: fhMovedColumn, fhComparePaths: fhComparePaths,
     fhStr: fhStr, fhPath: fhPath, fhLocal: fhLocal, fhUserWhen: fhUserWhen,
     fhBucket: fhBucket, fhBucketMode: fhBucketMode, fhSettings: fhSettings,
     fhParseFigmaUrl: fhParseFigmaUrl, fhNormalizeComment: fhNormalizeComment,
@@ -948,6 +1000,7 @@ if (typeof module !== 'undefined' && module.exports) {
 var FH_BOT_HEAD = '#e8eaed';
 var FH_USER_HEAD = '#fff2cc';
 var FH_USER_CELL = '#fffdf5';
+var FH_TINT = '#efeaff';
 var FH_INTERVALS = [5, 10, 15, 30, 60];
 
 function onOpen() {
@@ -1023,7 +1076,7 @@ function fhChooseBucket() {
   if (r.getSelectedButton() !== ui.Button.OK) return;
   doc.setProperty('fh_bucket', fhBucketMode(r.getResponseText()));
   fhSyncNow();
-  var inbox = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Inbox');
+  var inbox = fhSheet_(SpreadsheetApp.getActiveSpreadsheet(), 'Inbox');
   if (inbox) fhShowBucket_(inbox);
 }
 
@@ -1050,7 +1103,7 @@ function fhRefreshLook() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   fhEnsureTabs_(ss);
   FH_SCHEMA.forEach(function (spec) {
-    var sheet = ss.getSheetByName(spec.name);
+    var sheet = fhSheet_(ss, spec.name);
     var below = sheet.getMaxRows() - 1;
     fhLook_(sheet, spec);
     /* first take the old arrows off every row, then put them back where there is something */
@@ -1119,7 +1172,12 @@ function fhRun_() {
     var now = new Date();
 
     fhEnsureTabs_(ss);
-    var tabs = fhReadTabs_(ss);
+    var tabs;
+    try { tabs = fhReadTabs_(ss); }
+    catch (e) {
+      doc.setProperty('fh_status', Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm') + ' - PROBLEM: ' + e.message);
+      return { problem: e.message, summary: '', changed: false };
+    }
 
     var figma = null, problem = '';
     if (!fileKey) problem = 'Not set up yet. Use DesignTrace > Set up…';
@@ -1139,7 +1197,7 @@ function fhRun_() {
     var stamp = Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm');
     var status = stamp + ' - ' + (problem ? 'PROBLEM: ' + problem : plan.summary);
     doc.setProperty('fh_status', status);
-    ss.getSheetByName('Inbox').getRange(1, 3).setNote('DesignTrace - last sync\n' + status);
+    fhSheet_(ss, 'Inbox').getRange(1, 3).setNote('DesignTrace - last sync\n' + status);
     return { problem: problem, summary: plan.summary, changed: plan.events.length > 0 };
   } finally {
     lock.releaseLock();
@@ -1210,13 +1268,13 @@ function fhTabSpec_(name) {
 }
 
 function fhEnsureTabs_(ss) {
-  var isNew = !ss.getSheetByName('Inbox') && !ss.getSheetByName('Raw');
+  var isNew = !fhSheet_(ss, 'Inbox') && !fhSheet_(ss, 'Raw');
   /* create every missing tab first, so the dropdowns can point at each other */
   FH_SCHEMA.forEach(function (spec) {
-    if (!ss.getSheetByName(spec.name)) ss.insertSheet(spec.name);
+    if (!fhSheet_(ss, spec.name)) ss.insertSheet(spec.name);
   });
   FH_SCHEMA.forEach(function (spec) {
-    var sheet = ss.getSheetByName(spec.name);
+    var sheet = fhSheet_(ss, spec.name);
     var width = spec.headers.length;
     if (sheet.getRange(1, 1).getDisplayValue() === spec.headers[0]) return;
     if (sheet.getMaxColumns() < width) sheet.insertColumnsAfter(sheet.getMaxColumns(), width - sheet.getMaxColumns());
@@ -1253,6 +1311,14 @@ function fhLook_(sheet, spec) {
     sheet.getRange(1, spec.foldCols[0] + 1, 1, spec.foldCols[1] - spec.foldCols[0] + 1).shiftColumnGroupDepth(1);
     sheet.getColumnGroup(spec.foldCols[0] + 1, 1).collapse();
   }
+  /* the tree: a big function stands out from its parts. A person's own colour rules are left alone. */
+  if ((spec.name === 'Timeline' || spec.name === 'Functions') && rows > 1 && !sheet.getConditionalFormatRules().length) {
+    var rule = SpreadsheetApp.newConditionalFormatRule().setBold(true);
+    rule = spec.name === 'Timeline'
+      ? rule.whenFormulaSatisfied('=$D2="Function"').setBackground(FH_TINT).setRanges([sheet.getRange(2, 1, rows - 1, width)])
+      : rule.whenTextDoesNotContain('/').setRanges([sheet.getRange(2, 1, rows - 1, 1)]);
+    sheet.setConditionalFormatRules([rule.build()]);
+  }
 }
 
 /** The Bucket column is only worth seeing when it says something else than the date. */
@@ -1272,7 +1338,7 @@ function fhLookRows_(ss, sheet, spec, first, count) {
   fhPickCols_(spec).forEach(function (c) {
     var rule = SpreadsheetApp.newDataValidation();
     rule = spec.lists && spec.lists[c] ? rule.requireValueInList(spec.lists[c], true)
-      : rule.requireValueInRange(ss.getSheetByName('Functions').getRange('A2:A'), true);
+      : rule.requireValueInRange(fhSheet_(ss, 'Functions').getRange('A2:A'), true);
     sheet.getRange(first, c + 1, count, 1).setDataValidation(rule.setAllowInvalid(true).build());
   });
   if (spec.name === 'Inbox') spec.userCols.forEach(function (c) { sheet.getRange(first, c + 1, count, 1).setBackground(FH_USER_CELL); });
@@ -1281,26 +1347,44 @@ function fhLookRows_(ss, sheet, spec, first, count) {
 /** The "Start here" tab: help text only. The sync never reads it. */
 function fhStartTab_(ss) {
   var sheet = ss.insertSheet(FH_START_TAB, 0);
-  var chips = { '1': '#ff4fa3', '2': '#ffd60a', '3': '#26d9ff' };
-  sheet.getRange(1, 1, FH_START.length, 2).setValues(FH_START.map(function (r) { return [r[1], r[2]]; })).setWrap(true).setVerticalAlignment('middle');
+  sheet.getRange(1, 1, FH_START.length, 3).setValues(FH_START.map(function (r) { return [r[1], r[2], r[3] || '']; })).setVerticalAlignment('middle');
   sheet.setColumnWidth(1, 56);
-  sheet.setColumnWidth(2, 720);
+  sheet.setColumnWidth(2, 250);
+  sheet.setColumnWidth(3, 620);
   sheet.setHiddenGridlines(true);
   FH_START.forEach(function (r, i) {
-    var kind = r[0];
-    var chip = kind === 'step' ? chips[r[1]] : kind === 'user' ? FH_USER_HEAD : kind === 'bot' ? FH_BOT_HEAD : null;
-    sheet.getRange(i + 1, 2).setFontSize(kind === 'title' ? 24 : kind === 'head' ? 14 : kind === 'lead' || kind === 'step' ? 13 : 11)
-      .setFontWeight(kind === 'title' || kind === 'step' || kind === 'head' ? 'bold' : 'normal');
-    if (chip) sheet.getRange(i + 1, 1).setBackground(chip).setFontWeight('bold').setHorizontalAlignment('center');
+    var kind = r[0], big = kind === 'tree' && r[2].indexOf('/') < 0;
+    var chip = kind === 'user' || (kind === 'tab' && r[2] === 'Inbox') ? FH_USER_HEAD : kind === 'bot' ? FH_BOT_HEAD : null;
+    var bold = big || kind === 'title' || kind === 'head' || kind === 'exhead' || kind === 'tab';
+    sheet.getRange(i + 1, 2).setFontSize(kind === 'title' ? 24 : kind === 'head' ? 15 : kind === 'lead' ? 13 : 11).setFontWeight(bold ? 'bold' : 'normal');
+    sheet.getRange(i + 1, 1).setFontWeight('bold').setHorizontalAlignment('center');
+    if (chip) sheet.getRange(i + 1, 1).setBackground(chip);
+    if (kind === 'exhead') sheet.getRange(i + 1, 3).setFontWeight('bold');
+    if (kind === 'ex') sheet.getRange(i + 1, 3).setBackground(FH_USER_HEAD);
+    if (kind === 'tree') sheet.getRange(i + 1, 2, 1, 2).setBackground(FH_TINT);
+    if (kind === 'tab') sheet.getRange(i + 1, 3).setWrap(true);
   });
+}
+
+/** A tab by its DesignTrace name, also when a person renamed it: then it is known by its header row. */
+function fhSheet_(ss, name) {
+  var sheet = ss.getSheetByName(name);
+  if (sheet) return sheet;
+  var spec = fhTabSpec_(name);
+  return ss.getSheets().filter(function (s) {
+    var n = Math.min(spec.headers.length, s.getMaxColumns());
+    return !FH_SCHEMA.some(function (t) { return t.name === s.getName(); }) && fhIsTab(spec, s.getRange(1, 1, 1, n).getDisplayValues()[0]);
+  })[0] || null;
 }
 
 /** Body rows (no header) of every tab. Bot tabs are read as text, user tabs keep real dates. */
 function fhReadTabs_(ss) {
   var tabs = {};
   FH_SCHEMA.forEach(function (spec) {
-    var sheet = ss.getSheetByName(spec.name);
+    var sheet = fhSheet_(ss, spec.name);
     var last = sheet.getLastRow();
+    var moved = fhMovedColumn(spec, sheet.getRange(1, 1, 1, spec.headers.length).getDisplayValues()[0]);
+    if (moved) throw new Error(moved);
     if (last < 2) { tabs[spec.name] = []; return; }
     var range = sheet.getRange(2, 1, last - 1, spec.headers.length);
     tabs[spec.name] = spec.autoCols.length ? range.getValues() : range.getDisplayValues();
@@ -1336,9 +1420,9 @@ function fhWrite_(sheet, spec, row, col, values) {
 
 function fhApply_(ss, ops) {
   var appendAt = {}, had = {};
-  ops.forEach(function (op) { if (had[op.tab] == null) had[op.tab] = ss.getSheetByName(op.tab).getLastRow(); });
+  ops.forEach(function (op) { if (had[op.tab] == null) had[op.tab] = fhSheet_(ss, op.tab).getLastRow(); });
   ops.forEach(function (op) {
-    var sheet = ss.getSheetByName(op.tab);
+    var sheet = fhSheet_(ss, op.tab);
     var spec = fhTabSpec_(op.tab);
     if (op.op === 'set') {
       fhWrite_(sheet, spec, op.row, op.col, op.values);
@@ -1352,11 +1436,14 @@ function fhApply_(ss, ops) {
       fhWrite_(sheet, spec, 2, 1, op.rows);
       var keep = op.rows.length + 1;
       if (last > keep) sheet.getRange(keep + 1, 1, last - keep, spec.headers.length).clearContent();
+    } else if (op.op === 'sort' && sheet.getLastRow() > 2) {
+      /* whole rows, so what people typed beside them moves along */
+      sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getMaxColumns()).sort(1);
     }
   });
   /* rows that are new get their drop-downs */
   Object.keys(had).forEach(function (tab) {
-    var sheet = ss.getSheetByName(tab), first = Math.max(2, had[tab] + 1);
+    var sheet = fhSheet_(ss, tab), first = Math.max(2, had[tab] + 1);
     fhLookRows_(ss, sheet, fhTabSpec_(tab), first, sheet.getLastRow() - first + 1);
   });
 }

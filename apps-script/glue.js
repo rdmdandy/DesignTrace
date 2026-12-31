@@ -15,6 +15,7 @@
 var FH_BOT_HEAD = '#e8eaed';
 var FH_USER_HEAD = '#fff2cc';
 var FH_USER_CELL = '#fffdf5';
+var FH_TINT = '#efeaff';
 var FH_INTERVALS = [5, 10, 15, 30, 60];
 
 function onOpen() {
@@ -90,7 +91,7 @@ function fhChooseBucket() {
   if (r.getSelectedButton() !== ui.Button.OK) return;
   doc.setProperty('fh_bucket', fhBucketMode(r.getResponseText()));
   fhSyncNow();
-  var inbox = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Inbox');
+  var inbox = fhSheet_(SpreadsheetApp.getActiveSpreadsheet(), 'Inbox');
   if (inbox) fhShowBucket_(inbox);
 }
 
@@ -117,7 +118,7 @@ function fhRefreshLook() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   fhEnsureTabs_(ss);
   FH_SCHEMA.forEach(function (spec) {
-    var sheet = ss.getSheetByName(spec.name);
+    var sheet = fhSheet_(ss, spec.name);
     var below = sheet.getMaxRows() - 1;
     fhLook_(sheet, spec);
     /* first take the old arrows off every row, then put them back where there is something */
@@ -186,7 +187,12 @@ function fhRun_() {
     var now = new Date();
 
     fhEnsureTabs_(ss);
-    var tabs = fhReadTabs_(ss);
+    var tabs;
+    try { tabs = fhReadTabs_(ss); }
+    catch (e) {
+      doc.setProperty('fh_status', Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm') + ' - PROBLEM: ' + e.message);
+      return { problem: e.message, summary: '', changed: false };
+    }
 
     var figma = null, problem = '';
     if (!fileKey) problem = 'Not set up yet. Use DesignTrace > Set up…';
@@ -206,7 +212,7 @@ function fhRun_() {
     var stamp = Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm');
     var status = stamp + ' - ' + (problem ? 'PROBLEM: ' + problem : plan.summary);
     doc.setProperty('fh_status', status);
-    ss.getSheetByName('Inbox').getRange(1, 3).setNote('DesignTrace - last sync\n' + status);
+    fhSheet_(ss, 'Inbox').getRange(1, 3).setNote('DesignTrace - last sync\n' + status);
     return { problem: problem, summary: plan.summary, changed: plan.events.length > 0 };
   } finally {
     lock.releaseLock();
@@ -277,13 +283,13 @@ function fhTabSpec_(name) {
 }
 
 function fhEnsureTabs_(ss) {
-  var isNew = !ss.getSheetByName('Inbox') && !ss.getSheetByName('Raw');
+  var isNew = !fhSheet_(ss, 'Inbox') && !fhSheet_(ss, 'Raw');
   /* create every missing tab first, so the dropdowns can point at each other */
   FH_SCHEMA.forEach(function (spec) {
-    if (!ss.getSheetByName(spec.name)) ss.insertSheet(spec.name);
+    if (!fhSheet_(ss, spec.name)) ss.insertSheet(spec.name);
   });
   FH_SCHEMA.forEach(function (spec) {
-    var sheet = ss.getSheetByName(spec.name);
+    var sheet = fhSheet_(ss, spec.name);
     var width = spec.headers.length;
     if (sheet.getRange(1, 1).getDisplayValue() === spec.headers[0]) return;
     if (sheet.getMaxColumns() < width) sheet.insertColumnsAfter(sheet.getMaxColumns(), width - sheet.getMaxColumns());
@@ -320,6 +326,14 @@ function fhLook_(sheet, spec) {
     sheet.getRange(1, spec.foldCols[0] + 1, 1, spec.foldCols[1] - spec.foldCols[0] + 1).shiftColumnGroupDepth(1);
     sheet.getColumnGroup(spec.foldCols[0] + 1, 1).collapse();
   }
+  /* the tree: a big function stands out from its parts. A person's own colour rules are left alone. */
+  if ((spec.name === 'Timeline' || spec.name === 'Functions') && rows > 1 && !sheet.getConditionalFormatRules().length) {
+    var rule = SpreadsheetApp.newConditionalFormatRule().setBold(true);
+    rule = spec.name === 'Timeline'
+      ? rule.whenFormulaSatisfied('=$D2="Function"').setBackground(FH_TINT).setRanges([sheet.getRange(2, 1, rows - 1, width)])
+      : rule.whenTextDoesNotContain('/').setRanges([sheet.getRange(2, 1, rows - 1, 1)]);
+    sheet.setConditionalFormatRules([rule.build()]);
+  }
 }
 
 /** The Bucket column is only worth seeing when it says something else than the date. */
@@ -339,7 +353,7 @@ function fhLookRows_(ss, sheet, spec, first, count) {
   fhPickCols_(spec).forEach(function (c) {
     var rule = SpreadsheetApp.newDataValidation();
     rule = spec.lists && spec.lists[c] ? rule.requireValueInList(spec.lists[c], true)
-      : rule.requireValueInRange(ss.getSheetByName('Functions').getRange('A2:A'), true);
+      : rule.requireValueInRange(fhSheet_(ss, 'Functions').getRange('A2:A'), true);
     sheet.getRange(first, c + 1, count, 1).setDataValidation(rule.setAllowInvalid(true).build());
   });
   if (spec.name === 'Inbox') spec.userCols.forEach(function (c) { sheet.getRange(first, c + 1, count, 1).setBackground(FH_USER_CELL); });
@@ -348,26 +362,44 @@ function fhLookRows_(ss, sheet, spec, first, count) {
 /** The "Start here" tab: help text only. The sync never reads it. */
 function fhStartTab_(ss) {
   var sheet = ss.insertSheet(FH_START_TAB, 0);
-  var chips = { '1': '#ff4fa3', '2': '#ffd60a', '3': '#26d9ff' };
-  sheet.getRange(1, 1, FH_START.length, 2).setValues(FH_START.map(function (r) { return [r[1], r[2]]; })).setWrap(true).setVerticalAlignment('middle');
+  sheet.getRange(1, 1, FH_START.length, 3).setValues(FH_START.map(function (r) { return [r[1], r[2], r[3] || '']; })).setVerticalAlignment('middle');
   sheet.setColumnWidth(1, 56);
-  sheet.setColumnWidth(2, 720);
+  sheet.setColumnWidth(2, 250);
+  sheet.setColumnWidth(3, 620);
   sheet.setHiddenGridlines(true);
   FH_START.forEach(function (r, i) {
-    var kind = r[0];
-    var chip = kind === 'step' ? chips[r[1]] : kind === 'user' ? FH_USER_HEAD : kind === 'bot' ? FH_BOT_HEAD : null;
-    sheet.getRange(i + 1, 2).setFontSize(kind === 'title' ? 24 : kind === 'head' ? 14 : kind === 'lead' || kind === 'step' ? 13 : 11)
-      .setFontWeight(kind === 'title' || kind === 'step' || kind === 'head' ? 'bold' : 'normal');
-    if (chip) sheet.getRange(i + 1, 1).setBackground(chip).setFontWeight('bold').setHorizontalAlignment('center');
+    var kind = r[0], big = kind === 'tree' && r[2].indexOf('/') < 0;
+    var chip = kind === 'user' || (kind === 'tab' && r[2] === 'Inbox') ? FH_USER_HEAD : kind === 'bot' ? FH_BOT_HEAD : null;
+    var bold = big || kind === 'title' || kind === 'head' || kind === 'exhead' || kind === 'tab';
+    sheet.getRange(i + 1, 2).setFontSize(kind === 'title' ? 24 : kind === 'head' ? 15 : kind === 'lead' ? 13 : 11).setFontWeight(bold ? 'bold' : 'normal');
+    sheet.getRange(i + 1, 1).setFontWeight('bold').setHorizontalAlignment('center');
+    if (chip) sheet.getRange(i + 1, 1).setBackground(chip);
+    if (kind === 'exhead') sheet.getRange(i + 1, 3).setFontWeight('bold');
+    if (kind === 'ex') sheet.getRange(i + 1, 3).setBackground(FH_USER_HEAD);
+    if (kind === 'tree') sheet.getRange(i + 1, 2, 1, 2).setBackground(FH_TINT);
+    if (kind === 'tab') sheet.getRange(i + 1, 3).setWrap(true);
   });
+}
+
+/** A tab by its DesignTrace name, also when a person renamed it: then it is known by its header row. */
+function fhSheet_(ss, name) {
+  var sheet = ss.getSheetByName(name);
+  if (sheet) return sheet;
+  var spec = fhTabSpec_(name);
+  return ss.getSheets().filter(function (s) {
+    var n = Math.min(spec.headers.length, s.getMaxColumns());
+    return !FH_SCHEMA.some(function (t) { return t.name === s.getName(); }) && fhIsTab(spec, s.getRange(1, 1, 1, n).getDisplayValues()[0]);
+  })[0] || null;
 }
 
 /** Body rows (no header) of every tab. Bot tabs are read as text, user tabs keep real dates. */
 function fhReadTabs_(ss) {
   var tabs = {};
   FH_SCHEMA.forEach(function (spec) {
-    var sheet = ss.getSheetByName(spec.name);
+    var sheet = fhSheet_(ss, spec.name);
     var last = sheet.getLastRow();
+    var moved = fhMovedColumn(spec, sheet.getRange(1, 1, 1, spec.headers.length).getDisplayValues()[0]);
+    if (moved) throw new Error(moved);
     if (last < 2) { tabs[spec.name] = []; return; }
     var range = sheet.getRange(2, 1, last - 1, spec.headers.length);
     tabs[spec.name] = spec.autoCols.length ? range.getValues() : range.getDisplayValues();
@@ -403,9 +435,9 @@ function fhWrite_(sheet, spec, row, col, values) {
 
 function fhApply_(ss, ops) {
   var appendAt = {}, had = {};
-  ops.forEach(function (op) { if (had[op.tab] == null) had[op.tab] = ss.getSheetByName(op.tab).getLastRow(); });
+  ops.forEach(function (op) { if (had[op.tab] == null) had[op.tab] = fhSheet_(ss, op.tab).getLastRow(); });
   ops.forEach(function (op) {
-    var sheet = ss.getSheetByName(op.tab);
+    var sheet = fhSheet_(ss, op.tab);
     var spec = fhTabSpec_(op.tab);
     if (op.op === 'set') {
       fhWrite_(sheet, spec, op.row, op.col, op.values);
@@ -419,11 +451,14 @@ function fhApply_(ss, ops) {
       fhWrite_(sheet, spec, 2, 1, op.rows);
       var keep = op.rows.length + 1;
       if (last > keep) sheet.getRange(keep + 1, 1, last - keep, spec.headers.length).clearContent();
+    } else if (op.op === 'sort' && sheet.getLastRow() > 2) {
+      /* whole rows, so what people typed beside them moves along */
+      sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getMaxColumns()).sort(1);
     }
   });
   /* rows that are new get their drop-downs */
   Object.keys(had).forEach(function (tab) {
-    var sheet = ss.getSheetByName(tab), first = Math.max(2, had[tab] + 1);
+    var sheet = fhSheet_(ss, tab), first = Math.max(2, had[tab] + 1);
     fhLookRows_(ss, sheet, fhTabSpec_(tab), first, sheet.getLastRow() - first + 1);
   });
 }

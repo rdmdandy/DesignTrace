@@ -39,7 +39,7 @@ var FH_SCHEMA = [
     /* Frame ... Latest change: folded away behind the [+] above the columns */
     foldCols: [13, 16],
     notes: {
-      5: 'Optional. Which part of the product is this about? Type a name such as "Checkout" or "Checkout / Card form". Next time, pick it from the list.',
+      5: 'Optional. Which part of the product is this about?\n\nCheckout\nCheckout / Card form\nCheckout / Promo code\n\nA slash makes a level. Type it once, then pick it from the list. The Functions tab builds the tree at the next sync.',
       6: 'Optional. The version people were looking at, for example v1.',
       7: 'Optional. If this comment changed the design, the version it led to, for example v2.',
       8: 'Optional. What you decided and why, in a few words.',
@@ -61,7 +61,10 @@ var FH_SCHEMA = [
     wide: [0, 4],
     widths: [240, 90, 110, 110, 280, 90, 80, 70, 130],
     hideCols: [],
-    notes: { 0: 'Made for you when you type a Function in the Inbox. You can also add your own here.' },
+    notes: {
+      0: 'Builds itself from the Function column of Inbox. "Checkout / Card form" is a part of "Checkout". You can also add your own at the bottom.',
+      6: 'Comments filed under exactly this function. Its parts have their own rows.'
+    },
     lists: { 1: ['Focus', 'Side'] }
   },
   {
@@ -109,28 +112,69 @@ var FH_SCHEMA = [
 ];
 
 /* The first tab of a new sheet. Plain help text: the sync never reads or writes it.
-   Each row: [kind, mark, text]. Kinds: title, lead, step, note, head, user, bot. */
+   Each row: [kind, mark, text, second text]. Kinds: title, lead, head, note, tab, ex, exhead, tree, step, user, bot. */
 var FH_START_TAB = 'Start here';
 var FH_START = [
   ['title', '', 'You don\'t have to fill in anything'],
   ['lead', '', 'Every Figma comment, reply and resolve lands in the Inbox tab by itself.'],
   ['note', '', ''],
-  ['step', '1', 'When a comment matters, give it a Function'],
-  ['note', '', 'Type a name such as Checkout. Next time, pick it from the list.'],
-  ['step', '2', 'When it changed the design, add "Led to version"'],
-  ['note', '', 'For example v2.'],
-  ['step', '3', 'When someone asks why, open Timeline'],
-  ['note', '', 'Filter by Function to see v1, the comment, then v2.'],
+  ['head', '', 'The tabs at the bottom are all made for you'],
+  ['tab', 'You', 'Inbox', 'Every comment, one row each. The only tab you need to type in, and only when a comment matters.'],
+  ['tab', '', 'Functions', 'The parts of your product, big to small, with the number of comments. Builds itself from what you type in Inbox.'],
+  ['tab', '', 'Versions', 'v1, v2, v3 of each function, and which comment caused it. Builds itself too. You can add what changed.'],
+  ['tab', '', 'Timeline', 'The story of each function: version, comment, next version. Open this one to answer "why?"'],
+  ['tab', '', 'Log', 'The full history. Please leave Log and Raw alone.'],
+  ['note', '', ''],
+  ['head', '', 'Sort comments by function: use a slash to make a level'],
+  ['exhead', '', 'A comment in Inbox', 'What you type in its yellow Function column'],
+  ['ex', '1', 'I cannot find the CVV field', 'Checkout / Card form'],
+  ['ex', '2', 'Can we show the card logos?', 'Checkout / Card form'],
+  ['ex', '3', 'Do we still need promo codes?', 'Checkout / Promo code'],
+  ['note', '', 'After the next sync, the Functions tab shows this:'],
+  ['tree', '', 'Checkout', 'the big part, added for you'],
+  ['tree', '', 'Checkout / Card form', '2 comments'],
+  ['tree', '', 'Checkout / Promo code', '1 comment'],
+  ['note', '', 'Next time, pick the name from the list. A new comment on the same frame gets its Function by itself.'],
+  ['note', '', 'To rename a function, change it in Inbox, Functions and Versions.'],
+  ['note', '', ''],
+  ['head', '', 'When a comment changed the design'],
+  ['note', '', 'In Inbox, type v1 under "About version" and v2 under "Led to version". Timeline then shows v1, the comment, v2.'],
+  ['note', '', ''],
+  ['head', '', 'Can I change the tabs?'],
+  ['note', '', 'Yes. Move, rename, colour or hide them, and add tabs of your own.'],
+  ['note', '', 'Only do not add, move or delete columns inside these tabs. DesignTrace would stop and ask you to undo it.'],
   ['note', '', ''],
   ['head', '', 'Colours'],
   ['user', '', 'Yellow: yours, optional'],
   ['bot', '', 'Grey: filled in for you'],
   ['note', '', ''],
-  ['head', '', 'New comment not here yet?'],
-  ['note', '', 'Figma is checked every few minutes. To check now, press Sync now in DesignTrace.'],
-  ['head', '', 'Please leave alone'],
-  ['note', '', 'Log and Raw. They are the full history.']
+  ['head', '', 'Typed something, or a new comment is not here yet?'],
+  ['note', '', 'DesignTrace looks every few minutes. To see it now, press Sync now in DesignTrace.']
 ];
+
+/** Is this the header row of that tab? Finds a tab again after a person renamed it. */
+function fhIsTab(spec, row) {
+  var names = (row || []).map(function (v) { return fhStr(v).trim(); });
+  var same = spec.headers.filter(function (h) { return names.indexOf(h) >= 0; }).length;
+  return same >= spec.headers.length * 0.7;
+}
+
+/**
+ * Column positions are fixed, so a column that was added, moved or deleted would put notes
+ * in the wrong place. Says what to undo, or '' when all is well. Other header names are fine.
+ */
+function fhMovedColumn(spec, row) {
+  var names = (row || []).map(function (v) { return fhStr(v).trim(); });
+  for (var i = 0; i < spec.headers.length; i++) {
+    var at = names.indexOf(spec.headers[i]);
+    if (at >= 0 && at !== i && names[i] !== spec.headers[i]) {
+      return 'A column was added, moved or deleted in the tab "' + spec.name + '" of the sheet: "' + spec.headers[i] +
+        '" should be column ' + (i + 1) + ' and is now column ' + (at + 1) + '. Undo that in the sheet (Edit > Undo, or move it back). ' +
+        'Until then nothing is written, so nothing gets mixed up.';
+    }
+  }
+  return '';
+}
 
 var FH_AGREE_EMOJI = [':+1:', ':thumbsup:', ':white_check_mark:', ':heavy_check_mark:',
   ':ok_hand:', ':100:', '👍', '✅'];
@@ -825,6 +869,14 @@ function fhPlanSync(input) {
      interruption anywhere before this point costs nothing. */
   rawOps.forEach(function (o) { ops.push(o); });
 
+  /* 8. Keep Functions in tree order. Only when it was: a person's own order is left alone. */
+  if (newFunctions.length) {
+    var inOrder = function (list) {
+      return list.every(function (f, i) { return !i || fhComparePaths(list[i - 1].path, f.path) <= 0; });
+    };
+    if (!inOrder(functions) && inOrder(functions.filter(function (f) { return f.rowNum; }))) ops.push({ op: 'sort', tab: 'Functions' });
+  }
+
   return {
     ops: ops, events: events, firstSync: firstSync, summary: fhSummary(events),
     counts: { threads: threads.length, open: threads.filter(function (t) { return t.open; }).length }
@@ -914,7 +966,7 @@ function fhBuildTimeline(functions, versionsOf, threadsOf, links, S) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     FH_VERSION: FH_VERSION, FH_SCHEMA: FH_SCHEMA, FH_ZWSP: FH_ZWSP,
-    FH_START_TAB: FH_START_TAB, FH_START: FH_START,
+    FH_START_TAB: FH_START_TAB, FH_START: FH_START, fhIsTab: fhIsTab, fhMovedColumn: fhMovedColumn, fhComparePaths: fhComparePaths,
     fhStr: fhStr, fhPath: fhPath, fhLocal: fhLocal, fhUserWhen: fhUserWhen,
     fhBucket: fhBucket, fhBucketMode: fhBucketMode, fhSettings: fhSettings,
     fhParseFigmaUrl: fhParseFigmaUrl, fhNormalizeComment: fhNormalizeComment,

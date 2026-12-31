@@ -132,6 +132,7 @@ ${step(4, 'Your first Figma file', `
 </div>
 <p class="msg" id="m5" role="status"></p>
 <div class="card list" id="list"></div>
+<p class="hint"><b>New to the sheet?</b> Its first tab, "Start here", shows what each tab is for and how to sort comments by function. An older sheet gets it with ⋯ &gt; Refresh the look.</p>
 <p class="hint">To record another file, paste its link at the top. Off pauses recording; <b>Quit</b> stops DesignTrace completely. When you turn it on again it catches up on everything Figma still has.</p>
 </div>
 

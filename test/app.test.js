@@ -347,3 +347,65 @@ test('app screen: finished steps open again, and what was filled in is locked un
   assert.match(html, /auth\/audience/);
   assert.match(html, /drive\.googleapis\.com/);
 });
+
+test('app: two comments filed under one part and one under another: a tree comes out; tabs may be renamed, columns not moved', async (t) => {
+  const w = fakeWorld(), cfg = freshConfig();
+  const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, unref: true });
+  t.after(() => app.close());
+  const b = browser(app.url);
+  await connect(w, b);
+  await b.post('/api/add', { link: LINK });
+  const book = w.books[cfg.settings.files[0].sheetId], names = () => w.body(book.id, book.tabs['Product map'] ? 'Product map' : 'Functions').map((r) => [r[0], r[6]]);
+  w.type(book.id, 'Inbox', 2, 6, 'Function A / A-b');
+  w.type(book.id, 'Inbox', 3, 6, 'Function A / A-b');
+  await b.post('/api/sync', {});
+  assert.deepEqual(names(), [['Function A', '0'], ['Function A / A-b', '2']]);
+  w.type(book.id, 'Functions', 3, 5, 'my note');
+  w.type(book.id, 'Inbox', 4, 6, 'Function A/A-a');
+  await b.post('/api/sync', {});
+  assert.deepEqual(names(), [['Function A', '0'], ['Function A / A-a', '1'], ['Function A / A-b', '2']], 'the new part goes to its place in the tree');
+  assert.equal(w.cell(book.id, 'Functions', 4, 5), 'my note', 'and a note stays with its row');
+
+  /* a person's own order is left alone */
+  const c = book.tabs.Functions.cells;
+  [c[1], c[3]] = [c[3], c[1]];
+  w.type(book.id, 'Inbox', 5, 6, 'Another');
+  await b.post('/api/sync', {});
+  assert.deepEqual(names().map((r) => r[0]), ['Function A / A-b', 'Function A / A-a', 'Function A', 'Another']);
+
+  /* renamed tabs are still the same tabs */
+  const rename = (from, to) => { book.tabs[to] = { ...book.tabs[from], title: to }; delete book.tabs[from]; };
+  rename('Inbox', "Team's feedback");
+  rename('Functions', 'Product map');
+  w.figma = scenario.syncs[1].figma;
+  await b.post('/api/sync', {});
+  assert.equal((await b.state()).files[0].problem, '');
+  assert.deepEqual([book.tabs.Inbox, book.tabs.Functions], [undefined, undefined], 'no second, empty tab');
+  assert.equal(w.body(book.id, "Team's feedback").length, 5);
+  assert.ok(w.requests.some((r) => r.setDataValidation && /'Product map'!A2:A/.test(JSON.stringify(r))), 'the list points at the renamed tab');
+
+  /* a column in between: stop, say what to undo, write nothing */
+  const inbox = book.tabs["Team's feedback"];
+  inbox.cells.forEach((r) => r && r.splice(3, 0, ''));
+  const before = JSON.stringify(book.tabs);
+  await b.post('/api/sync', {});
+  assert.match((await b.state()).files[0].problem, /A column was added, moved or deleted in the tab "Inbox".*"Author" should be column 4 and is now column 5/);
+  assert.equal(JSON.stringify(book.tabs), before);
+  inbox.cells.forEach((r) => r && r.splice(3, 1));
+  await b.post('/api/sync', {});
+  assert.equal((await b.state()).files[0].problem, '');
+});
+
+test('app: if Google refuses one part of the look, the sheet is still made and filled', async (t) => {
+  for (const kind of ['addConditionalFormatRule', 'addDimensionGroup', 'updateBorders']) {
+    const w = fakeWorld(), cfg = freshConfig();
+    w.refuse = kind;
+    const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, unref: true });
+    t.after(() => app.close());
+    const b = browser(app.url);
+    await connect(w, b);
+    const added = await b.post('/api/add', { link: LINK });
+    assert.equal(added.summary, '4 new comments', kind);
+    assert.ok(w.formats.includes('setBasicFilter:101'), 'the rest of the look is there');
+  }
+});

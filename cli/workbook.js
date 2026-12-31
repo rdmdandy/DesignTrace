@@ -1,11 +1,11 @@
 /**
  * A workbook that lives in memory or in one JSON file. It behaves like the
- * Google Sheet does for the core: tabs of rows, plus set / append / replace.
+ * Google Sheet does for the core: tabs of rows, plus set / append / replace / sort.
  * Used by the terminal runner, the demo and the tests.
  */
 const fs = require('fs');
 const path = require('path');
-const { FH_SCHEMA } = require('../core/core.js');
+const { FH_SCHEMA, fhComparePaths } = require('../core/core.js');
 
 class Workbook {
   constructor(tabs) {
@@ -37,6 +37,7 @@ class Workbook {
       const width = FH_SCHEMA.find((s) => s.name === op.tab).headers.length;
       const pad = (r) => { const x = r.slice(); while (x.length < width) x.push(''); return x; };
       if (op.op === 'append') op.rows.forEach((r) => rows.push(pad(r)));
+      else if (op.op === 'sort') rows.sort((a, b) => fhComparePaths(a[0], b[0]));
       else if (op.op === 'replace') this.tabs[op.tab] = op.rows.map(pad);
       else if (op.op === 'set') {
         op.values.forEach((vals, i) => {

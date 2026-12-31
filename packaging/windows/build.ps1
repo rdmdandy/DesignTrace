@@ -1,9 +1,9 @@
-# Builds the Windows download: one zip with DesignTrace and Node.js inside.
+# Builds the Windows download: one zip with DesignTrace.exe, the engine and Node.js.
 #
-#   powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
+#   powershell -File packaging\windows\build.ps1
 #
 # Output: build\windows\DesignTrace-<version>-windows.zip
-# Unzip it anywhere and double-click DesignTrace.bat. Nothing is installed.
+# Unzip it anywhere and double-click DesignTrace.exe. Nothing is installed.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -30,15 +30,49 @@ Copy-Item (Join-Path $nodeDir 'node.exe') (Join-Path $app 'node.exe')
 Copy-Item (Join-Path $nodeDir 'LICENSE') (Join-Path $app 'node-LICENSE.txt')
 Write-Output "   $zipName"
 
-Write-Output "== DesignTrace $version"
+Write-Output "== DesignTrace.exe $version"
+# the icon: the same speech bubble as the one near the clock, 256 x 256
+Add-Type -AssemblyName System.Drawing
+$bitmap = New-Object System.Drawing.Bitmap(256, 256)
+$g = [System.Drawing.Graphics]::FromImage($bitmap)
+$g.SmoothingMode = 'AntiAlias'
+$g.ScaleTransform(8, 8)
+$blue = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(11, 87, 208))
+$g.FillEllipse($blue, 1, 2, 30, 23)
+$g.FillPolygon($blue, [System.Drawing.Point[]]@((New-Object System.Drawing.Point(7, 20)), (New-Object System.Drawing.Point(5, 31)), (New-Object System.Drawing.Point(17, 23))))
+$g.FillRectangle([System.Drawing.Brushes]::White, 8, 9, 16, 3)
+$g.FillRectangle([System.Drawing.Brushes]::White, 8, 15, 11, 3)
+$g.Dispose()
+$png = New-Object System.IO.MemoryStream
+$bitmap.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+$ico = Join-Path $out 'DesignTrace.ico'
+$w = New-Object System.IO.BinaryWriter([System.IO.File]::Create($ico))
+$w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]1)                      # an icon file with one picture
+$w.Write([byte]0); $w.Write([byte]0); $w.Write([byte]0); $w.Write([byte]0)          # 0 means 256
+$w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$png.Length); $w.Write([uint32]22)
+$w.Write($png.ToArray()); $w.Close()
+
+# what Windows shows under Properties > Details
+$info = Join-Path $out 'AssemblyInfo.cs'
+@"
+using System.Reflection;
+[assembly: AssemblyTitle("DesignTrace")]
+[assembly: AssemblyProduct("DesignTrace")]
+[assembly: AssemblyDescription("Records Figma comment threads into a Google Sheet. https://github.com/rdmdandy/DesignTrace")]
+[assembly: AssemblyCopyright("MIT licence")]
+[assembly: AssemblyVersion("$version.0")]
+[assembly: AssemblyFileVersion("$version.0")]
+"@ | Set-Content -Encoding UTF8 $info
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+& $csc /nologo /target:winexe /platform:anycpu /optimize+ /warn:4 /warnaserror+ "/out:$app\DesignTrace.exe" "/win32icon:$ico" "/win32manifest:$PSScriptRoot\app.manifest" `
+  /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "$PSScriptRoot\DesignTrace.cs" $info
+if ($LASTEXITCODE -ne 0) { throw 'DesignTrace.exe did not compile.' }
+
 Copy-Item -Recurse (Join-Path $root 'core') (Join-Path $app 'core')
 Copy-Item -Recurse (Join-Path $root 'cli') (Join-Path $app 'cli')
-New-Item -ItemType Directory -Force -Path (Join-Path $app 'packaging\windows') | Out-Null
-Copy-Item (Join-Path $root 'packaging\windows\tray.ps1') (Join-Path $app 'packaging\windows\tray.ps1')
-Copy-Item (Join-Path $root 'DesignTrace.bat'), (Join-Path $root 'LICENSE'), (Join-Path $root 'package.json') $app
-Copy-Item (Join-Path $root 'packaging\windows\READ ME FIRST.txt') $app
+Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'package.json'), (Join-Path $PSScriptRoot 'READ ME FIRST.txt') $app
 
-Remove-Item -Recurse -Force $nodeDir, $nodeZip
+Remove-Item -Recurse -Force $nodeDir, $nodeZip, $ico, $info
 $zip = Join-Path $out "DesignTrace-$version-windows.zip"
 Compress-Archive -Path $app -DestinationPath $zip
 Write-Output ("Built $zip ({0:N0} MB)" -f ((Get-Item $zip).Length / 1MB))

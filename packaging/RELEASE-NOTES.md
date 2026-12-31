@@ -2,13 +2,13 @@ DesignTrace records Figma comment threads into Google Sheets. A small app with a
 
 **Which file?**
 
-- `…-windows.zip`: Windows 10 and 11. Unzip, double-click `DesignTrace.bat`. Nothing is installed.
+- `…-windows.zip`: Windows 10 and 11. Right-click > Extract All, then double-click `DesignTrace.exe`. Nothing is installed.
 - `…-mac-apple-chip.dmg`: Macs with an Apple chip (M1 and later)
 - `…-mac-intel.dmg`: Intel Macs
 
 macOS 12 or later. Node.js is inside every download; nothing else to install.
 
-**First open on Windows.** If Windows shows "Windows protected your PC", choose **More info > Run anyway**. The icon may be behind the small arrow near the clock.
+**First open on Windows.** The app is not signed with a paid certificate, so Windows may show "Windows protected your PC, unknown publisher": choose **More info > Run anyway**. If your antivirus names a virus, do not override it; please open an issue. The icon may be behind the small arrow near the clock.
 
 **First open on a Mac.** The app is not signed with a paid Apple developer account, so macOS asks you to confirm once: right-click DesignTrace in Applications and choose **Open** (macOS 12 to 14), or open it once and then choose **System Settings > Privacy & Security > Open Anyway** (macOS 15 and later).
 

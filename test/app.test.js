@@ -162,22 +162,21 @@ test('app: start at login is a single file that can be turned off again', async 
   assert.deepEqual(fs.readdirSync(dir), []);
 
   assert.equal(autostart({}, 'darwin'), null, 'only offered inside the Mac app');
-  assert.equal(autostart({ DESIGNTRACE_APP_PATH: 'C:/x' }, 'win32'), null);
 
   /* Windows: one small file in the Startup folder, same idea */
   const startup = fs.mkdtempSync(path.join(os.tmpdir(), 'designtrace-startup-'));
-  const win = winAutostart('C:\\Tools\\DesignTrace\\packaging\\windows\\tray.ps1', startup);
+  const win = winAutostart('C:\\Tools 100%\\DesignTrace\\DesignTrace.exe', startup);
   assert.equal(win.enabled(), false);
   win.set(true);
   assert.deepEqual(fs.readdirSync(startup), ['DesignTrace.cmd']);
   const cmd = fs.readFileSync(win.file, 'utf8');
-  assert.match(cmd, /-File "C:\\Tools\\DesignTrace\\packaging\\windows\\tray\.ps1" -Hidden/);
-  assert.ok(!/reg add|schtasks|sc create/i.test(cmd), 'no registry entry, scheduled task or service');
-  winAutostart('D:\\Moved\\tray.ps1', startup).refresh();
-  assert.match(fs.readFileSync(win.file, 'utf8'), /D:\\Moved\\tray\.ps1/);
+  assert.match(cmd, /start "" "C:\\Tools 100%%\\DesignTrace\\DesignTrace\.exe" --hidden/);
+  assert.ok(!/reg add|schtasks|sc create|powershell/i.test(cmd), 'no registry entry, scheduled task, service or script');
+  winAutostart('D:\\Moved\\DesignTrace.exe', startup).refresh();
+  assert.match(fs.readFileSync(win.file, 'utf8'), /D:\\Moved\\DesignTrace\.exe/);
   win.set(false);
   assert.deepEqual(fs.readdirSync(startup), []);
-  assert.ok(autostart({ DESIGNTRACE_TRAY: 'C:\\x\\tray.ps1', DESIGNTRACE_STARTUP_FOLDER: startup }, 'win32'), 'offered when started from the tray icon');
+  assert.ok(autostart({ DESIGNTRACE_APP_PATH: 'C:\\x\\DesignTrace.exe', DESIGNTRACE_STARTUP_FOLDER: startup }, 'win32'), 'offered when started by DesignTrace.exe');
   assert.equal(autostart({}, 'win32'), null);
 
   /* and through the screen */

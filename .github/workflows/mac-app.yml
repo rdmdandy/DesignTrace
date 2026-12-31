@@ -4,8 +4,8 @@ name: Mac app
 # runner to check that it works, and keeps the two .dmg files. Runs for pull
 # requests that touch the app, and for version tags.
 #
-# Pushing a tag like v0.3.1 also attaches each installer to a GitHub
-# pre-release for that tag. The two kinds of Mac are independent: if GitHub has
+# Pushing a tag like v0.3.4 also attaches each installer to the release for
+# that tag, which must exist first as a draft (CONTRIBUTING.md). The two kinds of Mac are independent: if GitHub has
 # no machine free for one of them, the other is still published. To add a
 # missing one later, run this workflow by hand (Actions > Mac app > Run
 # workflow) and give the tag.
@@ -55,7 +55,7 @@ jobs:
           name: screen-${{ matrix.arch }}
           path: build/screen-${{ matrix.arch }}.png
           if-no-files-found: ignore
-      - name: Attach to the pre-release
+      - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.attach_to != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,10 +65,5 @@ jobs:
           DMG="$(ls *.dmg)"
           shasum -a 256 "$DMG" > "$DMG.sha256"
           cat "$DMG.sha256"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --prerelease --verify-tag \
-              --title "DesignTrace ${TAG#v} (preview)" \
-              --notes-file ../../packaging/mac/RELEASE-NOTES.md || true
-          fi
           # never replaces a file that is already published
-          gh release upload "$TAG" "$DMG" "$DMG.sha256" || echo "This installer is already attached to $TAG."
+          gh release upload "$TAG" "$DMG" "$DMG.sha256" 

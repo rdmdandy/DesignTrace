@@ -20,7 +20,7 @@ Checkout / Payment / Card form   [Focus]
 - **Nothing passes through us.** No DesignTrace server, no shared app, no analytics.
 - **Open source**, MIT licence. Not affiliated with Figma.
 
-> Status: v0.3.3, an early release. The logic is covered by 57 automated tests,
+> Status: v0.3.4, an early release. The logic is covered by 57 automated tests,
 > including stress runs, syncs cut short at every possible point, and simulated
 > Google and Figma services, and the Mac
 > and Windows apps are built and started on real machines by GitHub on every change. If something
@@ -67,7 +67,7 @@ Security > Open Anyway**. See [packaging/mac/README.md](packaging/mac/README.md)
 
 **On Windows:** download `…-windows.zip` from the same
 [Releases page](https://github.com/rdmdandy/DesignTrace/releases), unzip it
-anywhere and double-click **DesignTrace.bat**. Nothing is installed and
+anywhere (right-click > Extract All) and double-click **DesignTrace.exe**. Nothing is installed and
 Node.js is in the folder. A small blue speech-bubble icon appears near the
 clock (click the small arrow there if it is hidden) and the screen opens in
 your browser:
@@ -77,15 +77,15 @@ your browser:
 - **right-click** for the menu: open a sheet, **Turn off / Turn on**, Sync now,
   **Start when I log in**, **Quit**
 
-Windows may show "Windows protected your PC" for a downloaded file: choose
-**More info > Run anyway**. See [packaging/windows/README.md](packaging/windows/README.md).
+The app is not signed with a paid certificate, so Windows may show "Windows
+protected your PC, unknown publisher": **More info > Run anyway** opens it. If
+your antivirus names a **virus**, do not override it; please open an issue. See [packaging/windows/README.md](packaging/windows/README.md).
 
 **Straight from this repo, on any system:** install
 [Node.js](https://nodejs.org) once (the LTS version), download the repo
 (**Code > Download ZIP**), unzip it, and double-click `DesignTrace.bat` on
-Windows (the same icon near the clock) or `DesignTrace.command` on a Mac
-(the first time: right-click > Open; a small window stays open while it runs,
-close it to stop). In a terminal the same thing is `node cli/designtrace.js`.
+Windows or `DesignTrace.command` on a Mac (the first time: right-click >
+Open). A small window stays open while it runs; close it to stop. In a terminal the same thing is `node cli/designtrace.js`.
 
 The screen walks you through four steps and ticks each one off:
 

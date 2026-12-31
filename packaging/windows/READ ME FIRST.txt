@@ -1,10 +1,12 @@
 DesignTrace for Windows
 =======================
 
-1. Double-click DesignTrace.bat.
-   Windows may ask "Do you want to run this file?" or show "Windows protected your PC"
-   because the file was downloaded: choose Run, or More info > Run anyway.
-2. A small blue speech-bubble icon appears near the clock (click the small arrow there if
+1. Unzip the whole folder first (right-click the zip > Extract All).
+2. Double-click DesignTrace.exe. Windows may say "Windows protected your PC,
+   unknown publisher", because the app is not signed with a paid certificate:
+   choose More info > Run anyway. If your antivirus names a virus, do not
+   override it; tell us at the address below.
+3. A small blue speech-bubble icon appears near the clock (click the small arrow there if
    you do not see it; you can drag the icon out next to the clock). Your browser opens
    the DesignTrace screen: follow the four steps, once.
 

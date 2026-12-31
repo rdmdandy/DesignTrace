@@ -24,7 +24,7 @@ requests that add one will be asked to justify it.
 | `cli/designtrace.js` | The app route: commands, one sync of one file into its Google Sheet, adding a file. |
 | `cli/app.js` | The app engine: a server on 127.0.0.1 for the screen, plus the background sync loop. `cli/app-page.js` is the screen. `cli/autostart.js` is "start at login". |
 | `packaging/mac/` | The Mac app: a small Swift menu-bar program that starts the engine with the Node.js inside the app. Built by `.github/workflows/mac-app.yml`. |
-| `packaging/windows/` | The Windows download: `tray.ps1` (the icon near the clock, PowerShell + WinForms, nothing compiled) starts the engine; `build.ps1` makes the zip with `node.exe` inside; `smoke-test.ps1` starts it and presses its menu. Built by `.github/workflows/windows-app.yml`. |
+| `packaging/windows/` | The Windows download: `DesignTrace.cs` (the icon near the clock, C# + WinForms, compiled with the compiler that is part of Windows) starts the engine; `build.ps1` makes the zip with `node.exe` inside; `smoke-test.ps1` starts it and presses its menu. Built by `.github/workflows/windows-app.yml`. |
 | `cli/google.js` | Google sign-in and the Sheets API adapter. `cli/config.js` is `~/.designtrace`. `sample/fake-world.js` is the pretend Google and Figma the tests use. |
 | `cli/sync.js` | Files-only adapter. `cli/workbook.js` is its JSON-file workbook. |
 | `cli/demo.js`, `sample/scenario.js` | Made-up review used by the demo and tests. |
@@ -69,10 +69,18 @@ touching `apps-script/glue.js`, please run this once on a real one:
 
 Say in your pull request that you did this, and on which kind of Google account.
 
+## Making a release
+
+1. Raise the version in `package.json` and `core/core.js`, run
+   `node scripts/build.js`, and add the changes to `CHANGELOG.md`.
+2. Make a hidden draft first:
+   `gh release create v1.2.3 --draft --prerelease --title "DesignTrace 1.2.3 (preview)" --notes-file packaging/RELEASE-NOTES.md`
+3. Push the tag. GitHub builds the Mac and Windows files and attaches them.
+4. Download each file as a visitor would and open it, with antivirus on. Only
+   then publish the draft: `gh release edit v1.2.3 --draft=false`.
+
 ## Good first issues
 
 - A public template sheet and a "make a copy" link.
 - Sheets conditional formatting: grey for resolved, bold for version rows.
-- Start route A automatically at login (launchd on macOS, Task Scheduler on Windows).
-- A Windows app like `packaging/mac/` (tray icon, start at login).
 - FigJam support, after checking how its comments behave.

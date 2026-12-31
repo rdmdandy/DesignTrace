@@ -51,24 +51,28 @@ value (state) and a code challenge (PKCE).
 
 ## The Windows download
 
-- The zip contains this repo's `core/` and `cli/` folders, `DesignTrace.bat`,
-  one PowerShell script (`packaging/windows/tray.ps1`, readable in Notepad)
-  and `node.exe` downloaded from nodejs.org during the build and checked
-  against its published checksum. Built in the open by
+- The zip contains this repo's `core/` and `cli/` folders, `DesignTrace.exe`
+  (a small program compiled from `packaging/windows/DesignTrace.cs`) and
+  `node.exe` downloaded from nodejs.org during the build and checked against
+  its published checksum. Built in the open by
   `.github/workflows/windows-app.yml`; build it yourself with
   `packaging\windows\build.ps1`.
-- Nothing is installed: no service, no scheduled task, no registry entry. The
-  icon is a PowerShell window you cannot see, started with
-  `-ExecutionPolicy Bypass` for that one script only; your computer's policy
-  is not changed.
-- It is not code-signed, so Windows may ask before running a downloaded file.
-  Download it only from this repo's Releases page and compare the `.sha256`
-  file if you want to be sure.
+- Nothing is installed: no service, no scheduled task, no registry entry, no
+  administrator rights.
+- It is not code-signed, so Windows may say "unknown publisher" before running
+  it. Download it only from this repo's Releases page and compare the
+  `.sha256` file if you want to be sure.
+- Version 0.3.3 used a hidden PowerShell script for the icon, and Microsoft
+  Defender blocked the download as `Trojan:Script/Wacatac.H!ml`, a
+  machine-learning guess. No part of it was found to be harmful, but the way it
+  started was one malware also uses, so 0.3.4 replaced it with an ordinary
+  program. If an antivirus names a virus in a later version, do not override
+  it: open an issue.
 - "Start when I log in" writes one file, `DesignTrace.cmd`, in your Startup
   folder (`shell:startup`), and unticking it deletes that file.
 - Its log, `%LOCALAPPDATA%\DesignTrace\DesignTrace.log`, holds file names and
   counts, never comment text or tokens.
-- If the icon's process ends for any reason, the engine stops with it.
+- If DesignTrace.exe ends for any reason, the engine stops with it.
 
 ## Your Figma token and Google sign-in
 

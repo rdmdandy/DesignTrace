@@ -55,8 +55,8 @@ no state of its own beyond "last result per file" for display; settings live
 in `~/.designtrace` and the record lives in the sheets.
 
 ```
-  Mac app (packaging/mac/main.swift)    Windows (packaging/windows/tray.ps1)    any system
-  menu-bar icon + window (WKWebView)    icon near the clock + your browser      node cli/designtrace.js + your browser
+  Mac app (packaging/mac/main.swift)    Windows (packaging/windows/DesignTrace.cs)  any system
+  menu-bar icon + window (WKWebView)    icon near the clock + your browser          node cli/designtrace.js + your browser
             \                                   |                                  /
              +----------------- starts, and shows the screen of -------------------+
                               |

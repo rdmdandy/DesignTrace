@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.4 - 2026-12-31
+
+- **Windows: a real app, `DesignTrace.exe`,** instead of a hidden PowerShell
+  script. Microsoft Defender blocked the 0.3.3 download as a suspected virus
+  because of how the script started itself. Same icon and menu. Double-clicking
+  it again while it runs opens its screen, the menu no longer freezes during a
+  sync, and opening it from inside the zip explains what to do.
+- `DesignTrace.bat` is now only for running from the source code, in a window.
+- Releases are built as hidden drafts and published after a download test.
+
 ## 0.3.3 - 2026-12-25
 
 - **Windows: an icon near the clock** instead of a black window.

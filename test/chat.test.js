@@ -39,6 +39,15 @@ test('votes: reactions in Figma become yes, no and needs thinking, once per pers
   assert.deepEqual(C.votes(m).map((v) => [v.sign, v.who]), [['✅', ['Amy', 'Ben']], ['❌', ['Dan']], ['🤔', ['Chloe']]]);
 });
 
+test('vote: one per person, and pressing it again takes it back', () => {
+  const m = { reactions: [{ who: 'Dee', emoji: ':+1:' }, { who: 'Dee', emoji: ':heart:' }, { who: 'Amy', emoji: ':x:' }] }, seen = () => C.votes(m).map((v) => v.key + ' ' + v.who);
+  assert.equal(C.cast(m, 'Dee', 'think'), true);
+  assert.deepEqual(seen(), ['no Amy', 'think Dee']);
+  assert.equal(C.cast(m, 'Dee', 'think'), false);
+  assert.deepEqual(seen(), ['no Amy']);
+  assert.ok(m.reactions.some((r) => r.emoji === ':heart:'));
+});
+
 test('state: follows Figma, also for a thread of one comment', () => {
   const one = { id: 'a', items: [say('Amy', '04 10:00', 'Hi')] }, ai = { id: 'b', items: [say('Dee', '04 10:00', 'AI update: done')] };
   assert.deepEqual([one, ai, { ...one, resolved: '2026-03-04 11:00' }, { ...ai, resolved: '2026-03-04 11:00' }].map((t) => C.state(t).short), ['Open', '✦ AI updated', '✓ Resolved', '✓ Resolved · AI']);
@@ -57,7 +66,7 @@ test('date and version share one line, and a date is not repeated across threads
   // a version at the end of one thread joins the next day's line
   const two = drawn([{ id: 'a', items: [say('Amy', '04 10:00', 'x'), v('v2', '04 12:00')] }, { id: 'b', items: [say('Ben', '05 11:00', 'y')] }]);
   assert.equal(marks(two), 2);
-  assert.match(two, /Thu 5 March 2026<\/span><span class="ver"[^>]*><b>v2<\/b> <small>Wed 4 March 2026/);
+  assert.match(two, /<span class="ver"[^>]*><b>v2<\/b> <small>Wed 4 March 2026<\/small><\/span><span class="date">Thu 5 March 2026/);
 });
 
 test('edited: the first text is its own bubble, higher up, and the new one links to it', () => {

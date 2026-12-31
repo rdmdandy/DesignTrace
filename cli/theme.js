@@ -144,7 +144,7 @@ const css = `
 
 /**
  * The chat. Grey, left: other people. Pink, right: the person whose copy this is.
- * Cyan: a decision. Violet: a version, on the same line as the date.
+ * Cyan: a decision. Violet: a version. Its date stands beside it, small.
  */
 const chatCss = `
   .chat { display: flex; flex-direction: column; gap: 10px; } .txt { white-space: pre-wrap; overflow-wrap: anywhere; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -155,21 +155,20 @@ const chatCss = `
   .bub b, .note b { display: block; font: 700 13px/1.5 var(--display); } .bub small, .note small { display: block; font-size: 12px; line-height: 1.4; margin-top: 2px; color: var(--soft); } .mine .bub small { color: var(--ink); text-align: right; }
   .bub.gone { background: none; border: 1px dashed var(--line); } .mine .bub.gone { color: var(--text); border-color: var(--pink); } .mine .bub.gone small { color: var(--soft); }
   .old .bub { background: none; border: 1px solid var(--faint); color: var(--soft); } .mine.old .bub small { color: var(--soft); } .up { display: block; font-size: 13px; margin-top: 3px; }
-  .votes { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 2px; } .vote { background: var(--base); color: var(--text); border-radius: 99px; padding: 2px 10px; font-size: 12.5px; } .note .vote { display: inline-block; margin: 6px 5px 0 0; }
+  .votes { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 2px; } .vote { background: var(--base); color: var(--text); border-radius: 99px; padding: 2px 10px; font-size: 12.5px; } button.vote { font-weight: 400; line-height: 1.5; white-space: normal; text-align: left; } button.vote:hover { background: #3a3a3a; } .vote.me { box-shadow: inset 0 0 0 1.5px var(--pink-text); } .note .vote { display: inline-block; margin: 6px 5px 0 0; }
   .note { align-self: center; width: min(100%, 520px); background: var(--cyan); color: var(--ink); border-radius: 16px; padding: 11px 18px; margin: 6px 0; } .note b { font-size: 14px; } .note small { color: var(--ink); }
   .mark { display: flex; align-items: center; gap: 14px; margin: 10px 0 6px; font-size: 13px; } .mark::before, .mark::after { content: ""; flex: 1 0 8px; border-top: 1px solid var(--faint); }
-  .tabs { display: flex; flex-wrap: wrap; justify-content: center; min-width: 0; border-radius: 16px; overflow: hidden; background: var(--card); } .tabs > * { padding: 5px 14px; font: 500 13px/20px ${FONT}; border-radius: 0; } .date { color: var(--soft); } .ver { background: var(--violet); color: #fff; white-space: normal; } button.ver { cursor: grab; } button.ver:hover { background: #7d60ff; } .ver b { font: 800 14px/1 var(--display); } .ver small { opacity: .85; }
-  .ver + .ver { border-left: 2px solid var(--base); }
+  .tabs { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; min-width: 0; } .ver { background: var(--violet); color: #fff; white-space: normal; border-radius: 99px; padding: 5px 15px; font: 600 14px/20px ${FONT}; } button.ver { cursor: grab; } button.ver:hover { background: #7d60ff; } .ver b { font: 800 15px/1 var(--display); } .ver small { font-weight: 400; opacity: .85; } .date { color: var(--soft); font-size: 12.5px; }
   .where { align-self: flex-start; background: none; padding: 4px 0; margin: 14px 0 0 42px; font-weight: 600; font-size: 14px; } button.where:hover { background: none; text-decoration: underline; } .mark + .where { margin-top: 0; }
   .receipt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: -4px 0 6px 42px; font-size: 12.5px; color: var(--soft); } .receipt.right { align-self: flex-end; justify-content: flex-end; margin-left: 0; } .receipt.ok { color: var(--ok); } .receipt.ai { color: var(--text); } .go { color: var(--text); white-space: nowrap; }
   mark { background: var(--yellow); color: var(--ink); border-radius: 3px; padding: 0 1px; }
   .jumps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; font-size: 13px; color: var(--soft); } .jumps a { background: var(--violet); color: #fff; text-decoration: none; font: 800 12.5px/18px var(--display); border-radius: 99px; padding: 3px 11px; }
-  .say:target .bub, .flash .bub, .ver:target, .ver.flash { outline: 3px solid var(--yellow); outline-offset: 2px; } .ver:target, .ver.flash { outline-offset: -3px; } .say:target, .ver:target { scroll-margin: 30vh; }
+  .say:target .bub, .flash .bub, .ver:target, .ver.flash { outline: 3px solid var(--yellow); outline-offset: 2px; } .say:target, .ver:target { scroll-margin: 30vh; }
   @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   /* Phone: bigger text, and the bubbles use the width. */
   @media (max-width: 900px) { .say { max-width: 94%; gap: 8px; } .say.mine { max-width: 86%; } .txt { font-size: 16px; line-height: 1.45; } .av { width: 28px; height: 28px; } .bub b { font-size: 14px; } .bub small, .note small, .vote, .receipt { font-size: 13.5px; } .up { font-size: 14px; padding: 4px 0; } .where { margin-left: 36px; font-size: 15px; } .receipt { margin-left: 36px; line-height: 1.7; }
-    .mark { gap: 8px; } .tabs > * { padding: 6px 12px; font-size: 13.5px; } .jumps a { font-size: 14px; padding: 6px 14px; } .go { padding: 4px 0; } }
+    .mark { gap: 8px; } .date { font-size: 13px; } .jumps a { font-size: 14px; padding: 6px 14px; } .go { padding: 4px 0; } }
 `;
 
 /** Everything a shared file needs, on top of the colours above. */

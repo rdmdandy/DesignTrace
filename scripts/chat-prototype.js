@@ -48,6 +48,10 @@ const css = `${t.css}${t.chatCss}
   .chips { display: flex; gap: 4px; margin: 0 6px 8px 8px; } .chips button { padding: 5px 12px; font-size: 13px; background: none; color: var(--soft); box-shadow: inset 0 0 0 1px var(--faint); } .chips button[aria-pressed=true] { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--pink); } #scopes button { padding: 5px 10px; }
   .talk .full { display: block; font-weight: 400; } .talk .from { display: block; font-weight: 400; font-size: 12.5px; color: var(--soft); margin-top: 2px; } [data-hit] { cursor: pointer !important; } #file { height: 30px; min-width: 230px; max-width: 100%; margin-left: -10px; padding-left: 10px; background-color: transparent; font: 800 18px/1.2 var(--display); }
   #file, #move, #into, #moveall { white-space: nowrap; overflow: clip; overflow-clip-margin: content-box; text-overflow: ellipsis; } .bar > div { min-width: 0; }
+  /* voting: over the top edge of the bubble; on a phone the rest goes dim */
+  #vote { position: fixed; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; background: #333; border: 1px solid #505050; border-radius: 22px; padding: 5px; box-shadow: 0 8px 28px #000b; max-width: calc(100vw - 20px); } #vote p { margin: 0 4px 0 12px; font-size: 13px; color: var(--soft); } #vote button { padding: 6px 12px; background: none; } #vote button:hover { background: #4a4a4a; } #vote button[aria-pressed=true] { background: var(--base); box-shadow: inset 0 0 0 1.5px var(--pink); }
+  #dim { position: fixed; inset: 0; z-index: 7; background: #000a; } .held { position: relative; z-index: 8; } [data-vote]:focus-visible { outline: none; } [data-vote]:focus-visible .bub, .note[data-vote]:focus-visible { outline: 2px solid var(--pink-text); outline-offset: 2px; }
+  @media (hover: none) { [data-vote] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }
   .talk .pickme { width: 26px; height: 26px; margin: 6px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font: 800 14px/1 var(--display); color: var(--ink); } .talk[aria-pressed=true] .pickme { background: var(--pink); border-color: var(--pink); }
   .movebar { position: sticky; bottom: -14px; background: var(--card); padding: 12px 6px; border-top: 1px solid var(--faint); } .movebar select { width: 100%; }
   .room { background: var(--base); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden !important; } .top { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--faint); min-height: 65px; } .top h1 { font-size: 21px; letter-spacing: -.01em; margin: 0; flex: 1 1 160px; } .flow { overflow: auto; padding: 18px 24px 28px; } .flow > .chat { max-width: 780px; margin: 0 auto; } .pill.ai { color: var(--text); }
@@ -64,6 +68,8 @@ const css = `${t.css}${t.chatCss}
     .bar { flex-wrap: wrap; gap: 10px 12px; padding: 12px 16px; } .bar > div { flex: 1; min-width: 0; } .bar input { order: 9; width: 100%; margin: 0; } #file { font-size: 16px; min-width: 0; padding-right: 30px; background-position: right 6px center; } .bar small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tree { padding: 4px 12px 32px; } .fn { padding: 13px 10px; font-size: 16px; } .tools button, .chips button, .talks header button { padding: 9px 15px; font-size: 14px; } #scopes button { padding: 9px 12px; } .chips { flex-wrap: wrap; } input.field, select { font-size: 16px; } .mouse { display: none; } .touch { display: inline !important; }
     .talks { border-radius: 0; background: none; padding: 8px 8px 0; } .talk { font-size: 15px; padding: 13px 8px; } .movebar { bottom: 0; padding-bottom: 16px; background: var(--shell); }
+    #vote { flex-direction: column; align-items: stretch; width: 220px; border-radius: 18px; } #vote p { margin: 6px 12px 2px; font-size: 14px; } #vote button { padding: 11px 12px; font-size: 16px; text-align: left; border-radius: 12px; }
+    #toast { top: auto; bottom: 20px; width: max-content; max-width: calc(100vw - 24px); }
     .back { display: inline-block; } .back[aria-label] { font-size: 22px; line-height: 24px; padding: 8px 16px; } .top { position: sticky; top: 0; z-index: 2; background: var(--base); padding: 10px 14px; gap: 8px; } .top h1 { font-size: 18px; flex: 1 1 50%; min-width: 0; } #jumps { flex-basis: 100%; } #jumps:empty { display: none; } #move { flex: 1 1 60%; min-width: 0; white-space: nowrap; } #reply { display: none; } .bar > svg { width: 32px; height: 32px; }
     .flow { padding: 14px 14px 32px; } .verbar { position: sticky; bottom: 0; z-index: 2; background: var(--base); padding: 12px 14px 16px; } }`;
 
@@ -72,7 +78,7 @@ let d = FILES[0];
 const C = DTChat, $ = (id) => document.getElementById(id), esc = C.esc, wide = () => matchMedia('(min-width: 901px)').matches;
 let fn = '2', open = null, editing = null, drag = null, seq = 100, picking = false, sel = new Set(), ver = null, past = null, show = 'all', scope = 'all', hit = null;
 const roll = () => wide() ? $('flow') : document.scrollingElement;
-const view = (v) => { document.body.dataset.view = v; if (!wide()) document.scrollingElement.scrollTo({ top: v === 'room' ? 1e6 : 0, behavior: 'instant' }); };
+const view = (v) => { document.body.dataset.view = v; if (!wide()) document.scrollingElement.scrollTo({ top: v === 'room' ? 1e6 : 0, behavior: 'instant' }); if (v === 'room') setTimeout(tell, 600); };
 const fits = (t) => show === 'all' || (show === 'done') === !!t.resolved, query = () => $('find').value.trim();
 const shown = () => { const ids = fn === '' ? [''] : C.within(d, fn); return d.threads.filter((t) => ids.includes(t.fn) && fits(t)).sort((a, b) => C.start(a) < C.start(b) ? -1 : 1); };
 const count = (id) => { const ids = id === '' ? [''] : C.within(d, id); return d.threads.filter((t) => ids.includes(t.fn) && fits(t)).length; };
@@ -150,13 +156,33 @@ $('flow').onkeydown = (e) => { const b = e.target.closest('.ver'), dir = { Arrow
 $('verbar').onsubmit = (e) => { e.preventDefault(); save(); };
 $('gone').onclick = () => { const m = ver; ver = null; change('Removed ' + m.name.split(' ')[0], () => { const x = find(m); x.t.items.splice(x.t.items.indexOf(m), 1); }); };
 const flash = (el, how) => { el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); };
-$('room').onclick = (e) => { const b = e.target.closest('a.go,a[href^="#"],[data-ver],[data-add],[data-open]'); if (!b) return;
+$('room').onclick = (e) => { if (!$('dim').hidden) return; const c = e.target.closest('[data-cast]'); if (c) { poll(c.closest('[data-row]').dataset.row, c.dataset.cast); return; } const b = e.target.closest('a.go,a[href^="#"],[data-ver],[data-add],[data-open]'); if (!b) return;
   if (b.className === 'go') { e.preventDefault(); say('In the real app this opens the comment at its place in Figma.'); return; }
   if (b.tagName === 'A') { e.preventDefault(); const to = document.getElementById(b.getAttribute('href').slice(1)); if (to) flash(to); return; }
   if (b.dataset.open) { open = b.dataset.open; ver = null; draw(); return; }
   if (b.dataset.ver) { const m = byRef(b.dataset.ver).m; if (ver === m) save(); else { if (ver) save(); edit(m); } return; }
   const t = d.threads.find((x) => x.id === b.dataset.add), n = Math.max(0, ...d.threads.filter((y) => y.fn === t.fn).flatMap((y) => y.items).filter((m) => m.kind === 'version').map((m) => +(/^v(\\d+)/i.exec(m.name) || [])[1] || 0)) + 1, m = { kind: 'version', name: 'v' + n + ' New version', at: last(t) };
   if (ver) save(); t.items.push(m); edit(m, true); const el = seek(m); if (el) el.scrollIntoView({ block: 'center' }); };
+/* voting: hover, or press and hold, or Enter on a message */
+let on = null, wait = 0, press = null;
+const hush = () => { clearTimeout(wait); $('vote').hidden = $('dim').hidden = true; if (on) on.classList.remove('held'); on = null; };
+const ask = (row, held) => { hush(); on = row; const m = byRef(row.dataset.row).m, mine = (C.votes(m).find((v) => v.who.includes(d.me)) || {}).key, box = (row.querySelector('.bub') || row).getBoundingClientRect(), x = $('vote');
+  x.innerHTML = '<p>' + (mine ? 'Press again to undo' : 'What do you think?') + '</p>' + C.VOTES.map(([key, sign, name]) => '<button data-key="' + key + '" aria-pressed="' + (key === mine) + '">' + sign + ' ' + name + '</button>').join('');
+  x.hidden = false; $('dim').hidden = !held; if (held) row.classList.add('held'); const high = x.offsetHeight, right = row.classList.contains('mine'), top = box.top - high + (held ? -8 : 8);
+  x.style.top = (top > (wide() ? 66 : 8) ? top : Math.min(box.bottom + (held ? 8 : -8), innerHeight - high - 8)) + 'px'; x.style.left = Math.max(10, Math.min(innerWidth - x.offsetWidth - 10, right ? box.right - x.offsetWidth : box.left)) + 'px'; };
+$('flow').addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse' || lift) return; const b = e.target.closest('.bub, .note'), row = b && b.closest('[data-vote]'); clearTimeout(wait); if (row && row !== on) wait = setTimeout(() => ask(row), 250); else if (!row && on) wait = setTimeout(hush, 250); });
+$('flow').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { clearTimeout(wait); wait = setTimeout(hush, 250); } });
+$('vote').onpointerenter = () => clearTimeout(wait); $('vote').onpointerleave = (e) => { if (e.pointerType === 'mouse') wait = setTimeout(hush, 250); };
+$('flow').addEventListener('pointerdown', (e) => { const row = e.pointerType !== 'mouse' && !e.target.closest('a') && e.target.closest('[data-vote]'); if (row) press = { x: e.clientX, y: e.clientY, t: setTimeout(() => { press = null; ask(row, true); if (navigator.vibrate) navigator.vibrate(10); }, 420) }; });
+const lose = () => { if (press) clearTimeout(press.t); press = null; };
+document.addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 9) lose(); }); document.addEventListener('pointerup', lose); document.addEventListener('pointercancel', lose);
+$('flow').addEventListener('contextmenu', (e) => { if (matchMedia('(hover: none)').matches && e.target.closest('[data-vote]')) e.preventDefault(); });
+$('dim').onclick = hush; document.addEventListener('scroll', () => { lose(); if (on) hush(); }, true);
+const poll = (r, key) => { const m = byRef(r).m, v = C.VOTES.find((x) => x[0] === key); hush(); let kept; change('', () => { kept = C.cast(m, d.me, key); }); say(kept ? 'You voted ' + v[1] + ' ' + v[2] : 'Vote taken back', true); };
+$('vote').onclick = (e) => { const b = e.target.closest('[data-key]'); if (!b || !on) return; const r = on.dataset.row, keys = e.detail === 0; poll(r, b.dataset.key); const row = keys && document.querySelector('[data-vote][data-row="' + r + '"]'); if (row) row.focus({ preventScroll: true }); };
+document.addEventListener('keydown', (e) => { const row = e.target.matches && e.target.matches('[data-vote]') && e.target; if (row && e.key === 'Enter') { e.preventDefault(); ask(row); $('vote').querySelector('button').focus(); } else if (e.key === 'Escape' && on) { const back = on; hush(); back.focus({ preventScroll: true }); } });
+let told = false; const tell = () => { if (!told && matchMedia('(hover: none)').matches && document.body.dataset.view === 'room') { told = true; say('Press and hold a message to vote'); } };
+
 /* the grab handle: works with a mouse and with a finger */
 let lift = null;
 $('flow').onpointerdown = (e) => { const b = e.target.closest('.ver'); if (!b || e.button || (e.pointerType !== 'mouse' && !e.target.closest('.grab'))) return; lift = { m: byRef(b.dataset.ver).m, b, x: e.clientX, y: e.clientY, id: e.pointerId }; };
@@ -201,6 +227,7 @@ module.exports.prototype = () => `<!doctype html>
 <main class="room" id="room"><div class="top"><button class="back" id="toList" aria-label="Back to threads">‹</button><h1 id="frame"></h1><div id="jumps"></div><span id="status"></span><select id="move" aria-label="Function of this thread"></select><button id="reply">Reply in Figma ↗</button><button id="all">Show all</button></div><div class="flow" id="flow" tabindex="0" aria-label="Chat"></div>
 <form class="verbar" id="verbar"><input class="field" id="vname" aria-label="Name of this version" autocomplete="off"><button type="button" id="gone">Remove</button><button class="main">Done</button></form></main></div></div>
 <dialog id="dlg" aria-labelledby="dt"><h2 id="dt">Share as one file</h2><label><input type="radio" name="what" value="thread"><span id="s1"></span></label><label><input type="radio" name="what" value="fn"><span id="s2"></span></label><label><input type="radio" name="what" value="all">Everything in this Figma file</label><p class="hint">Email it or put it in a shared folder. It opens in any browser. Anyone who has the file can read it, and it does not update.</p><div class="row"><button class="main" id="make">Save the file</button><button id="no">Cancel</button></div></dialog>
+<div id="dim" hidden></div><div id="vote" role="group" aria-label="Vote on this message" hidden></div>
 <div id="toast" role="status" hidden><span></span><button id="undo">Undo</button></div>
 <script>${fs.readFileSync(path.join(__dirname, '..', 'cli', 'chat.js'), 'utf8').replace(/\r\n/g, '\n')}</script>
 <script>const FILES = ${safe([DATA, OTHER])}, CSS = ${safe(share.css)}, ICON = ${safe(share.icon)};</script>

@@ -19,9 +19,12 @@
   const tone = (who, all) => Math.max(0, all.indexOf(who)) % 6 + 1;
 
   /* ---------- what Figma says ---------- */
-  const VOTES = [['yes', '✅', 'Yes', /^(white_check_mark|heavy_check_mark|\+1|thumbsup)$/], ['no', '❌', 'No', /^(x|-1|thumbsdown)$/], ['think', '🤔', 'Needs thinking', /^(thinking_face|thinking)$/]];
+  const VOTES = [['yes', '✅', 'Agree', /^(white_check_mark|heavy_check_mark|\+1|thumbsup)$/], ['no', '❌', 'Disagree', /^(x|-1|thumbsdown)$/], ['think', '🤔', 'Needs thinking', /^(thinking_face|thinking)$/]];
   /** Reactions in Figma as three votes. Other emoji are not votes. */
   const votes = (m) => VOTES.map(([key, sign, name, is]) => ({ key, sign, name, who: [...new Set((m.reactions || []).filter((r) => is.test(String(r.emoji).split(':').filter(Boolean)[0] || '')).map((r) => r.who))] })).filter((v) => v.who.length);
+  /** The same person votes once: a new vote replaces the old one, the same vote again takes it back. */
+  const SEND = { yes: ':white_check_mark:', no: ':x:', think: ':thinking_face:' };
+  const cast = (m, who, key) => { const had = votes(m).some((v) => v.key === key && v.who.includes(who)); m.reactions = (m.reactions || []).filter((r) => r.who !== who || !votes({ reactions: [r] }).length); if (!had) m.reactions.push({ who, emoji: SEND[key] }); return !had; };
   const AI = /^\s*AI update\s*:\s*/i, DECISION = /^\s*Decision\s*:\s*/i;
   /** The thread at its place in Figma. Only a Figma address becomes a link. */
   const figma = (t) => (/^https:\/\/www\.figma\.com\//.test(t.link || '') ? `<a class="go" href="${esc(t.link)}" target="_blank" rel="noopener noreferrer">See it in Figma ↗</a>` : '');
@@ -32,14 +35,14 @@
   /* ---------- drawing ---------- */
   const tag = (name) => { const p = /^(v\d\S*)\s*(.*)$/i.exec(name); return p ? `<b>${esc(p[1])}</b>${p[2] ? ' ' + esc(p[2]) : ''}` : esc(name); };
   const GRIP = '<svg class="grip" width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></svg>';
-  /** One line with the date and, beside it, the version that starts there. */
-  const line = (at, vers, edit) => `<div class="mark"><span class="tabs"><span class="date">${esc(day(at))}</span>` + vers.map((v) => {
+  /** One line: the version that starts there, then the date, which only supports it. */
+  const line = (at, vers, edit) => `<div class="mark"><span class="tabs">` + vers.map((v) => {
     const inner = tag(v.m.name) + (v.m.at.slice(0, 10) !== at.slice(0, 10) ? ` <small>${esc(day(v.m.at))}</small>` : '');
-    return edit ? `<button class="ver" id="ver-${esc(v.ref)}" data-ver="${esc(v.ref)}"><span class="grab">${GRIP}</span><span>${inner}</span></button>` : `<span class="ver" id="ver-${esc(v.ref)}">${inner}</span>`; }).join('') + '</span></div>';
+    return edit ? `<button class="ver" id="ver-${esc(v.ref)}" data-ver="${esc(v.ref)}"><span class="grab">${GRIP}</span><span>${inner}</span></button>` : `<span class="ver" id="ver-${esc(v.ref)}">${inner}</span>`; }).join('') + `<span class="date">${esc(day(at))}</span></span></div>`;
 
   function bubble(r, before, d, all, edit) {
-    const m = r.m, ai = AI.test(m.text), text = r.old ? m.was : m.text, spot = edit ? ` data-row="${esc(r.ref)}" data-at="${esc(r.at)}"` : '', id = r.old ? ` id="first-${esc(r.ref)}"` : '';
-    const vote = r.old ? '' : votes(m).map((v) => `<span class="vote" title="${v.name}">${v.sign} <span class="sr">${v.name}: </span>${esc(v.who.join(', '))}</span>`).join('');
+    const m = r.m, ai = AI.test(m.text), text = r.old ? m.was : m.text, spot = edit ? `${r.old || m.gone ? '' : ' data-vote tabindex="0"'} data-row="${esc(r.ref)}" data-at="${esc(r.at)}"` : '', id = r.old ? ` id="first-${esc(r.ref)}"` : '';
+    const vote = r.old ? '' : votes(m).map((v) => { const mine = v.who.includes(d.me), inner = `${v.sign} <span class="sr">${v.name}: </span>${esc(v.who.join(', '))}`; return edit && !m.gone ? `<button class="vote${mine ? ' me' : ''}" data-cast="${v.key}" aria-pressed="${mine}" title="${mine ? 'Take your vote back' : v.name + ' too'}">${inner}</button>` : `<span class="vote" title="${v.name}">${inner}</span>`; }).join('');
     const foot = (m.gone ? 'No longer in Figma · ' : '') + (r.old ? 'First text · ' : '');
     const up = m.was && !r.old ? `<a class="up" href="#first-${esc(r.ref)}">↑ Edited. See the first text</a>` : '';
     if (DECISION.test(m.text) && !r.old) return `<div class="note"${spot}><b>Decision</b><span class="txt">${esc(text.replace(DECISION, ''))}</span>${up}<small>${esc(foot + m.who + ' · ' + r.at.slice(11))}</small>${vote}</div>`;
@@ -117,6 +120,6 @@
 `;
   }
 
-  const api = { esc, flow, jumps, votes, state, says, kids, within, path, pick, search, start, sharePage, initials, people, tone, day };
+  const api = { esc, flow, jumps, VOTES, votes, cast, state, says, kids, within, path, pick, search, start, sharePage, initials, people, tone, day };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DTChat = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

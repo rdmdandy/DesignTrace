@@ -116,6 +116,8 @@ test('other programs, web pages and computers get nothing', async (t) => {
     ['an unreadable request', { path: '/api/edit' + k, method: 'POST', headers: json, body: '{' }], ['a huge request', { path: '/api/edit' + k, method: 'POST', headers: json, body: '"' + 'x'.repeat(4100000) + '"' }]
   ];
   for (const [name, o] of refused) { const r = await raw(app.port, o).catch(() => ({ status: 413, text: '' })); assert.ok(r.status >= 400 || /"error"/.test(r.text), name + ' ' + r.status); assert.ok(!r.text.includes(SECRET), name); }
+  const big = await raw(app.port, { path: '/api/edit' + k, method: 'POST', headers: json, body: '"' + 'x'.repeat(4100000) + '"' }).catch(() => null);
+  if (big) assert.equal(big.headers.connection, 'close', 'a request that was cut off never shares its connection with the next one');
   const page = await raw(app.port, { path: '/' + k });
   assert.match(page.headers['content-security-policy'], /default-src 'none'; script-src 'nonce-[^']+'; .*connect-src 'self'; .*frame-ancestors 'none'/);
   assert.equal(page.headers['access-control-allow-origin'], undefined);

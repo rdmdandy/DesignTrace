@@ -273,7 +273,7 @@ function startApp(cfg, opts) {
         if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(415, { error: 'Unsupported request.' });
         const parts = [];
         let size = 0;
-        for await (const chunk of req) { size += chunk.length; if (size > 4000000) return send(413, { error: 'Too large.' }); parts.push(chunk); }
+        for await (const chunk of req) { size += chunk.length; if (size > 4000000) { res.setHeader('Connection', 'close'); return send(413, { error: 'Too large.' }); } parts.push(chunk); }
         let body;
         try { body = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch (e) { return send(400, { error: 'Unsupported request.' }); }
         return send(200, (await actions[at](body && typeof body === 'object' ? body : {})) || {});

@@ -1,3 +1,5 @@
+<img src="design/icons/icon-128.png" width="96" alt="DesignTrace icon: a pink D shaped like a comment bubble, with its earlier versions behind it">
+
 # DesignTrace
 
 **Remember why a design changed.** DesignTrace records every Figma comment thread
@@ -20,11 +22,15 @@ Checkout / Payment / Card form   [Focus]
 - **Nothing passes through us.** No DesignTrace server, no shared app, no analytics.
 - **Open source**, MIT licence. Not affiliated with Figma.
 
-> Status: v0.3.5, an early release. The logic is covered by 57 automated tests,
+> Status: v0.4.0, an early release. The logic is covered by 66 automated tests,
 > including stress runs, syncs cut short at every possible point, and simulated
 > Google and Figma services, and the Mac
 > and Windows apps are built and started on real machines by GitHub on every change. If something
 > behaves differently with your real accounts, please open an issue.
+
+**New here?** [`docs/guide.html`](docs/guide.html) is a 10-page visual guide: who
+it is for, how it works, and which computer you need. Download it and open it in
+a browser, or press **Guide** in the app.
 
 ## Try it in 10 seconds (made-up data, no accounts)
 
@@ -68,8 +74,8 @@ Security > Open Anyway**. See [packaging/mac/README.md](packaging/mac/README.md)
 **On Windows:** download `…-windows.zip` from the same
 [Releases page](https://github.com/rdmdandy/DesignTrace/releases), unzip it
 anywhere (right-click > Extract All) and double-click **DesignTrace.exe**. Nothing is installed and
-Node.js is in the folder. A small blue speech-bubble icon appears near the
-clock (click the small arrow there if it is hidden) and the screen opens in
+Node.js is in the folder. A small pink D appears near the
+clock (grey when recording is off) (click the small arrow there if it is hidden) and the screen opens in
 your browser:
 
 - **click** the icon to open DesignTrace: your files, their sheets, the Google
@@ -90,21 +96,26 @@ Open). A small window stays open while it runs; close it to stop. In a terminal 
 The screen walks you through four steps and ticks each one off:
 
 1. **Your Google client.** You create your own in Google Cloud (about 10
-   minutes, once; a whole company can share one). See
+   minutes, once; a whole company can share one). The screen takes you through
+   it one small step at a time, with a picture and a link for each. See
    [docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md).
 2. **Allow access to Google Sheets.** One "Sign in with Google" click. The only
-   permission asked for covers sheets DesignTrace creates itself. It cannot
+   permission asked for covers the sheets and the folder DesignTrace creates itself. It cannot
    open anything else in your Drive.
 3. **Your Figma token** (see below).
 4. **The Figma file link.** A new Google Sheet is created, formatted and filled.
+
+A finished step can be opened again at any time under **Set-up steps**, for
+example to find a link. What you filled in is locked until you press **Unlock
+to replace**, so looking around never breaks anything.
 
 After set-up the screen lists your Figma files. Each has an **Open sheet**
 button, so you never have to look for the sheet in Google Drive. Paste another
 Figma link in the bar at the top to add a file; each file gets its own sheet.
 **Settings**, in the menu on the left, holds the rest.
 
-- **While the app is open it records**, checking Figma every 10 minutes (5 to
-  60, your choice). It lives behind its icon (Mac menu bar, Windows
+- **While the app is open it records**, checking Figma every 5 minutes (up
+  to 60, your choice). The screen says when it looked last and when it looks next. It lives behind its icon (Mac menu bar, Windows
   notification area): closing the window or browser tab leaves it working,
   and the icon's menu opens any file's sheet directly.
 - **You are in control of when it runs.** The screen says "DesignTrace is on"
@@ -114,6 +125,10 @@ Figma link in the bar at the top to add a file; each file gets its own sheet.
 - **Nothing is lost while it is off:** turn it on or open it again and it
   catches up, because Figma still has the comments.
 - **Start at login** is a tick box in the app, off until you turn it on.
+- **One folder for your team:** Settings > Google Drive folder > **Create
+  folder**. New sheets go in there, and one button moves the ones you already
+  have. Share the folder once in Google Drive and everyone in it can read every
+  sheet. Readers do not need DesignTrace, a test-user entry or a Figma token.
 - Figma has no way to list "all my files" for a personal token, so you add
   files by pasting their links.
 
@@ -135,7 +150,7 @@ or when you cannot run Node.
    script is your own copy. Choose Advanced, then continue.
 5. Paste the Figma file link, then a Figma token (see below).
 
-The sheet now checks Figma every 10 minutes and every time it is opened.
+The sheet now checks Figma every 5 minutes and every time it is opened.
 
 ### C. Files only (no Google)
 
@@ -174,20 +189,36 @@ In Figma: **Settings > Security > Personal access tokens > Generate new token**.
 
 DesignTrace only reads. It never changes or resolves anything in Figma. Figma
 tokens expire, so when the app reports "Figma refused the token", make a new
-one and choose **change token** in the app.
+one and choose **Change token** under Settings.
 
 ## How you use it
 
-There are six tabs. You type in the yellow columns; DesignTrace owns the rest.
+DesignTrace makes every tab for you, and you do not have to fill in anything:
+comments arrive by themselves. When a comment matters, type in the yellow
+columns of the **Inbox**. The rest builds itself.
 
 | Tab | What it is |
 |---|---|
+| **Start here** | Help, in the sheet: what each tab is for, and how to sort comments by function. |
 | **Inbox** | One row per comment thread: who, when, status, replies, who agreed, link. You fill in **Function**, **About version**, **Led to version** and **Decision / note**, and if you like the two labels at the far right, **Area** and **Action**. |
 | **Functions** | Your feature tree. Paths such as `Checkout / Payment / Card form`, each marked Focus or Side. Created for you when you type a new path in the Inbox. |
 | **Versions** | One row per version of a function: date and what changed. Created for you when you type a version in the Inbox. |
 | **Timeline** | Built for you. This is what you present from. |
 | **Log** | Every change DesignTrace has seen, in order. Only ever grows. |
 | **Raw** | The stored copy of every comment. Do not edit. |
+
+**Sorting comments by function.** A slash makes a level:
+
+| Comment in the Inbox | You type under Function |
+|---|---|
+| I cannot find the CVV field | `Checkout / Card form` |
+| Can we show the card logos? | `Checkout / Card form` |
+| Do we still need promo codes? | `Checkout / Promo code` |
+
+At the next sync the Functions tab holds the tree: `Checkout`, with
+`Checkout / Card form` (2 comments) and `Checkout / Promo code` (1 comment)
+under it, and the Timeline is grouped the same way. Next time you pick the name
+from the list, and a new comment on the same frame gets its function by itself.
 
 A typical day:
 
@@ -219,7 +250,15 @@ to look at.
 - **Log and Raw are DesignTrace's own record.** Google asks "are you sure?"
   before you edit them (a warning, not a lock). Leave them alone.
 - Sorting, filtering, colouring rows, adding your own tabs and adding columns
-  to the right are all safe.
+  to the right are all safe. So is moving, renaming, colouring or hiding
+  DesignTrace's own tabs: a renamed tab is still recognised.
+- **Leave the columns inside the tabs where they are.** If one is added in
+  between, moved or deleted, DesignTrace stops, says which one, and writes
+  nothing until you undo it.
+- **A sheet from an older version** gets today's look with **⋯ > Refresh the
+  look** next to the file (route B: in the DesignTrace menu). It sets widths,
+  colours, hidden columns and drop-downs, and adds "Start here". It never
+  changes what is written in your tabs.
 
 ### Answering "why is it designed like this?"
 
@@ -296,8 +335,8 @@ Limits you should know:
 - Figma does not say who resolved a thread, only when.
 - The Figma version next to a comment is a guess from the dates, and is
   labelled "(inferred)".
-- If you rename a function, rename it in the Inbox too (find and replace).
-- Do not delete Inbox rows or move columns. Use filters instead.
+- If you rename a function, rename it in the Inbox, Functions and Versions tabs.
+- Do not delete Inbox rows. Use filters instead.
 
 ## Which Figma is supported
 
@@ -318,7 +357,7 @@ Limits you should know:
   DesignTrace server, no analytics and no AI.
 - Route A: the Figma token and Google sign-in are stored in `~/.designtrace`
   on your computer, readable only by your user account. Google is asked only
-  for access to sheets DesignTrace creates.
+  for access to the sheets and the folder DesignTrace creates.
 - Route B: the token is stored in your Google account's private script
   properties. Other editors of the sheet cannot read it.
 - Route C: the token is read from an environment variable or typed at start.
@@ -329,8 +368,8 @@ See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
 
 ## Disconnect or remove
 
-- **The app:** "remove" next to a file stops recording it and keeps the sheet.
-  "sign in again" and "change token" under Settings replace your Google
+- **The app:** **⋯ > Stop recording** next to a file takes it off the list and keeps the sheet.
+  **Sign in again** and **Change token** under Settings replace your Google
   sign-in or Figma token. To remove everything, untick "Start at login",
   quit the app and delete the folder `~/.designtrace`; then drag the Mac app
   to the Bin, or delete the unzipped folder on Windows.
@@ -362,11 +401,12 @@ summary on top of the recorded history is a possible later addition.
 
 The whole product is one pure function, `fhPlanSync`, in
 [`core/core.js`](core/core.js). See [CONTRIBUTING.md](CONTRIBUTING.md) and
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The look is one file too:
+[`cli/theme.js`](cli/theme.js), explained in [design/README.md](design/README.md).
 
 ```bash
-node --test            # 57 tests, about 10 seconds, no network
-node scripts/build.js  # rebuild google-sheet/Code.gs after changing core or glue
+node --test            # 66 tests, about 5 seconds, no network
+node scripts/build.js  # rebuild Code.gs, the guide and the design system page
 ```
 
 ## Thanks

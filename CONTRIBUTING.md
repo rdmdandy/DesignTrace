@@ -8,7 +8,7 @@ Thank you for helping. DesignTrace is small on purpose; please keep it that way.
 git clone https://github.com/rdmdandy/DesignTrace.git
 cd DesignTrace
 node cli/demo.js   # see it work with made-up data
-node --test        # all tests, no network, about 10 seconds
+node --test        # all tests, no network, about 5 seconds
 ```
 
 Node 20 or newer. No `npm install`: there are no dependencies, and pull
@@ -28,6 +28,8 @@ requests that add one will be asked to justify it.
 | `cli/google.js` | Google sign-in and the Sheets API adapter. `cli/config.js` is `~/.designtrace`. `sample/fake-world.js` is the pretend Google and Figma the tests use. |
 | `cli/sync.js` | Files-only adapter. `cli/workbook.js` is its JSON-file workbook. |
 | `cli/demo.js`, `sample/scenario.js` | Made-up review used by the demo and tests. |
+| `cli/theme.js`, `design/` | The design system: colours, components and icon in one file, shown on `design/system.html`. `cli/setup-steps.js` holds the Google and Figma walkthrough. |
+| `scripts/` | `build.js` writes the generated files (`Code.gs`, the guide, the design system page). `guide.js` is the 10-page guide. `icons.js` draws the icons (needs Chrome). |
 | `test/` | `core`, `stress`, `apps-script` (simulated Sheet), `automatic` (simulated Google and Figma), `terminal`. |
 | `docs/ARCHITECTURE.md` | How it fits together. |
 
@@ -36,8 +38,8 @@ requests that add one will be asked to justify it.
 1. Logic goes in `core/core.js`. It must run unchanged in Google Apps Script:
    no `import` / `export`, no Node or Google APIs, no optional chaining, and
    every top-level name starts with `fh` or `FH`.
-2. After changing `core/` or `apps-script/`, run `node scripts/build.js` and
-   commit the new `google-sheet/Code.gs`. A test fails if you forget.
+2. After changing `core/`, `apps-script/`, `cli/theme.js` or `scripts/`, run
+   `node scripts/build.js` and commit what it writes. A test fails if you forget.
 3. Add a test for what you change. A bug fix starts with a failing test.
 4. Column positions are a contract with every existing sheet. Add columns at
    the end of a tab; never reorder or remove.
@@ -67,6 +69,10 @@ touching `apps-script/glue.js`, please run this once on a real one:
 6. Type a function and versions, add a date in the Versions tab, sync, and read
    the Timeline.
 
+7. Press **Refresh the look** twice, rename a tab, sync, and check that no tab
+   was added. Insert a column in the Inbox and sync: nothing may be written, and
+   the message must say which column to put back.
+
 Say in your pull request that you did this, and on which kind of Google account.
 
 ## Making a release
@@ -82,5 +88,5 @@ Say in your pull request that you did this, and on which kind of Google account.
 ## Good first issues
 
 - A public template sheet and a "make a copy" link.
-- Sheets conditional formatting: grey for resolved, bold for version rows.
+- Sheets conditional formatting: grey for resolved threads.
 - FigJam support, after checking how its comments behave.

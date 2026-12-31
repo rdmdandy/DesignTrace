@@ -6,9 +6,11 @@ DesignTrace for Windows
    unknown publisher", because the app is not signed with a paid certificate:
    choose More info > Run anyway. If your antivirus names a virus, do not
    override it; tell us at the address below.
-3. A small blue speech-bubble icon appears near the clock (click the small arrow there if
+3. A small pink D appears near the clock (click the small arrow there if
    you do not see it; you can drag the icon out next to the clock). Your browser opens
    the DesignTrace screen: follow the four steps, once.
+
+"DesignTrace guide.html" in this folder is a 10-page visual guide.
 
 After that:
 - Click the icon to open DesignTrace (settings, your Figma files, their Google Sheets).

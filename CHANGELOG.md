@@ -1,6 +1,30 @@
 # Changelog
 
-## Not released yet
+## 0.4.0 - 2026-12-31
+
+- **New icon and look.** "Stacked D": a comment bubble with its earlier versions
+  behind it, in colour when recording and grey when off. The screen keeps its
+  calm dark layout with a little pop. Drop-downs have proper room beside the
+  arrow. The design system is one file, `cli/theme.js`, shown on
+  `design/system.html`.
+- **Set-up in small steps,** each with a picture and a link. Adding yourself as
+  a test user now comes first; publishing is optional and later. Finished steps
+  open again, and what you filled in is locked until you unlock it.
+- **The sheet explains itself.** A "Start here" tab says what each tab is for
+  and shows how to sort comments by function. Fewer columns show, drop-downs
+  appear only on rows that hold a comment, and big functions stand out from
+  their parts. The Functions tab stays in tree order unless you made your own.
+- **Refresh the look** gives a sheet from an older version all of this. It
+  never changes your text.
+- **You can rename tabs.** Before, a renamed tab was replaced by a new, empty
+  one. And if a column is moved or added in between, DesignTrace now stops and
+  says what to undo, instead of writing in the wrong column.
+- **One Google Drive folder** for all sheets, made by DesignTrace, to share once
+  with your team. Needs the Google Drive API switched on in your Google client.
+- **Checks Figma every 5 minutes** instead of 10, and says when it looks next.
+  If you had chosen another time than 10, it stays.
+- **A 10-page visual guide,** `docs/guide.html`, also in every download.
+- The Mac window is dark now too.
 
 - Set-up explains better when to choose External or Internal for the Google
   client, and step 2 says what to do when Google answers "Access blocked".

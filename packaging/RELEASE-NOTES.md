@@ -12,7 +12,11 @@ macOS 12 or later. Node.js is inside every download; nothing else to install.
 
 **First open on a Mac.** The app is not signed with a paid Apple developer account, so macOS asks you to confirm once: right-click DesignTrace in Applications and choose **Open** (macOS 12 to 14), or open it once and then choose **System Settings > Privacy & Security > Open Anyway** (macOS 15 and later).
 
-**Then** follow the four steps on the screen. Step 1, your own Google client, takes about 10 minutes: see `docs/GOOGLE-SETUP.md`.
+**Then** follow the four steps on the screen. Step 1, your own Google client, takes about 10 minutes; the screen shows a picture and a link for each small step.
+
+**Coming from an older version?** Quit it, open this one, and your files are still there. Press **⋯ > Refresh the look** next to a file to give its sheet the new look and the "Start here" tab. Your text is not changed.
+
+**New to it?** Open `DesignTrace guide.html` in the download: 10 pages, who it is for and how it works.
 
 Full instructions: `README.md`, `packaging/mac/README.md`, `packaging/windows/README.md`. What changed: `CHANGELOG.md`.
 

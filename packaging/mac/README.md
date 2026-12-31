@@ -24,7 +24,7 @@ else to install.
 
 ## Using it
 
-- A speech-bubble icon appears in the menu bar. Its menu opens the DesignTrace
+- A small D appears in the menu bar. Its menu opens the DesignTrace
   window, opens the Google Sheet of any connected Figma file, syncs now, and
   quits.
 - **While the app is open it records.** Closing the window keeps it working in
@@ -67,7 +67,6 @@ bash packaging/mac/smoke-test.sh build/mac-arm64/DesignTrace.app
 |---|---|
 | `main.swift` | The menu-bar program: starts the engine, shows its screen in a window, builds the menu. No logic of its own. |
 | `Info.plist` | The app's description for macOS. |
-| `make-icon.swift` | Draws the app icon. |
 | `build.sh` | Puts Node.js, `core/`, `cli/` and the program into `DesignTrace.app` and makes the `.dmg`. |
 | `smoke-test.sh` | Opens the built app and checks it starts, refuses strangers, and stops its engine when it closes. |
 

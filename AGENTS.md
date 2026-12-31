@@ -33,8 +33,11 @@ to run. Your job is set-up or code changes, and to use as few tokens as you can.
   writes the core returns. Keep logic out of them. `cli/google.js` is the
   Google Sheets adapter; it must keep asking for the `drive.file` scope only
   and keep writing values as RAW.
+- The look lives in `cli/theme.js` (colours, components, icon). Read
+  `design/README.md` before changing a screen; add nothing to a page that the
+  theme already has. The guide is `scripts/guide.js`.
 - No dependencies. Do not add a `node_modules` folder.
-- After any change to `core/` or `apps-script/`: `node scripts/build.js`, then
+- After any change to `core/`, `apps-script/`, `cli/theme.js` or `scripts/`: `node scripts/build.js`, then
   `node --test`. Both must pass; the build output is committed.
 - Column positions in `FH_SCHEMA` are a public contract. Add columns at the
   end of a tab; never reorder.

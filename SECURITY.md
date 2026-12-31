@@ -6,7 +6,7 @@
   comments, version list, and frame names. It never writes to Figma.
 - **Route A (automatic):** it signs in to Google with a client you created
   yourself and asks for one permission, `drive.file`: it can create sheets and
-  edit the sheets it created, and cannot see any other file. It stores its
+  one folder for them, edit what it created, and cannot see any other file. It stores its
   settings in `~/.designtrace`.
 - **Route B (script inside the sheet):** the script is limited to the sheet it
   is pasted into (`@OnlyCurrentDoc`). It asks for permission to edit that
@@ -27,7 +27,8 @@ made fresh at every start (known to the Mac app's own window or the Windows
 icon, or printed in your terminal), only on that exact address, and only JSON requests, so another
 web page cannot drive it. Without the key it says only that it is running and
 which version. Google's answer to the sign-in is checked against a one-time
-value (state) and a code challenge (PKCE).
+value (state) and a code challenge (PKCE). The guide (`/guide`) needs no key: it is
+the same public page as in this repository.
 
 ## The Mac app
 

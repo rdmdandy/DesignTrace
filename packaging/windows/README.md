@@ -13,7 +13,7 @@ double-click.
    **More info > Run anyway**. If your antivirus names a **virus**, do not
    override it; open an issue. On a PC with Smart App Control turned on,
    Windows blocks every unsigned app: run DesignTrace from the source code there.
-3. A blue speech-bubble icon appears near the clock; if you do not see it,
+3. A pink D appears near the clock; if you do not see it,
    click the small arrow there, and drag the icon out to keep it visible.
    The screen opens in your browser: follow the four steps, once.
 

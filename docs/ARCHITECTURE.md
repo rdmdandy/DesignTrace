@@ -30,6 +30,7 @@ workbook up to date. Three kinds of op exist:
 | `set` | Write a block of cells at a row and column |
 | `append` | Add rows at the end of a tab |
 | `replace` | Clear a tab's body and write these rows |
+| `sort` | Put the rows of a tab in order by the first column (Functions only, and only if it was in order before) |
 
 An adapter only has to read tabs, fetch from Figma, and apply ops. That is why
 every route shares all behaviour, and why a new runtime (a local mini app,

@@ -9,13 +9,14 @@ account, no usage reporting, no advertising and no AI model.
 - **From Figma:** the comments, replies, resolved status, commenters' Figma
   names, version list and frame names of the files you add. It never writes to
   Figma.
-- **From Google:** only the Google Sheets it created itself (permission
+- **From Google:** only the Google Sheets, and the one folder, it created itself (permission
   `drive.file`). It cannot see any other file in your Drive.
 
 ## Where it goes
 
 - The comments are written to a Google Sheet in **your own** Google Drive, one
-  sheet per Figma file. Whoever you share that sheet with can read them.
+  sheet per Figma file. Whoever you share that sheet, or its folder, with can
+  read them.
 - Your settings, your Google sign-in and your Figma token stay in the folder
   `.designtrace` in your home folder on your computer.
 - A small log on your computer holds file names and counts, never comment text

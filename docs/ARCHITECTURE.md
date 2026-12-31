@@ -50,8 +50,9 @@ function. If an artboard has no real name, its biggest text is used.
 
 These functions are not stored. They are worked out each time from the names in
 Figma, with an id made from the path. Only what a person changes is saved, and it
-always wins. So a renamed artboard moves its threads by itself, and there is
-nothing to tidy.
+always wins. A name that says something is read once and then kept, so renaming
+"Card form" in Figma later does not move its threads. One that says nothing
+("Frame 12") is looked at again, and its threads move when it gets a real name.
 
 Threads without any useful name are under "Other". For those a person can copy a
 question to the AI their company allows and paste the answer. The app calls no AI.

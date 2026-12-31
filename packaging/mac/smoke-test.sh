@@ -5,7 +5,8 @@
 #
 #   1. the app starts and its engine (the Node.js inside the app) answers
 #   2. the engine refuses anyone without the app's key
-#   3. when the app goes away, the engine stops with it
+#   3. the window really loads its screen (a blank window fails)
+#   4. when the app goes away, the engine stops with it
 #
 # Uses throwaway folders, so it never touches a real ~/.designtrace.
 set -euo pipefail
@@ -41,14 +42,22 @@ CODE="$(curl -s -o /dev/null -w '%{http_code}' "$URL/?k=guess")"
 [ "$CODE" = "403" ]
 echo "2. without the key: refused"
 
+LOG="$HOME/Library/Logs/DesignTrace.log"
+OPENED=""
+for N in $(seq 1 180); do
+  if grep -q "The screen is open" "$LOG" 2>/dev/null; then OPENED="$N"; break; fi
+  sleep 0.5
+done
+if [ -n "$OPENED" ]; then echo "3. the window loaded its screen (after about $((OPENED / 2)) s)"; sleep 3; fi
+
 if [ -n "$SHOT" ]; then
-  sleep 4
   screencapture -x "$SHOT" 2>/dev/null && echo "   screenshot saved to $SHOT" || echo "   (no screenshot on this machine)"
 fi
+if [ -z "$OPENED" ]; then echo "The window stayed blank for 90 seconds."; cat "$LOG"; exit 1; fi
 
 kill $PID
 for _ in $(seq 1 30); do
-  if ! curl -fs -m 1 "$URL/api/health" >/dev/null; then echo "3. app closed: engine stopped with it"; exit 0; fi
+  if ! curl -fs -m 1 "$URL/api/health" >/dev/null; then echo "4. app closed: engine stopped with it"; exit 0; fi
   sleep 0.5
 done
 echo "The engine is still running after the app was closed."

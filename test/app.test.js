@@ -31,7 +31,9 @@ test('app: set up once, then it records in the background and the screen shows i
   const app = await startApp(cfg, dt.engine, { fetchImpl: w.fetch, port: 0, unref: true, log: (l) => lines.push(l) });
   t.after(() => app.close());
   const b = browser(app.url);
+  assert.ok(!lines.length);
   let st = await b.state();
+  assert.deepEqual(lines, ['The screen is open.'], 'the Mac check waits for this line');
   assert.deepEqual([st.client, st.google, st.figma, st.files.length, st.native, st.startAtLogin], [false, false, false, 0, false, null]);
 
   const back = await connect(w, b);

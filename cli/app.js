@@ -23,7 +23,7 @@ function startApp(cfg, engine, opts) {
   const native = !!opts.native;
   const status = {};           // figma key -> { at, summary, problem, threads, open }
   const syncState = {};        // per-file memory between syncs (rate-limit pauses)
-  let login = null, lastError = null, running = null, timer = null, finish;
+  let screenSeen = false, login = null, lastError = null, running = null, timer = null, finish;
   const done = new Promise((resolve) => { finish = resolve; });
   const log = opts.log || (() => {});
   const autostart = opts.autostart || null;
@@ -162,7 +162,14 @@ function startApp(cfg, engine, opts) {
       }
       if (url.searchParams.get('k') !== key) return send(403, { error: 'This page was opened with an old link. Open DesignTrace again.' });
       if (req.method === 'GET' && url.pathname === '/') return send(200, page(key, native), 'text/html; charset=utf-8');
-      if (req.method === 'GET' && url.pathname === '/api/state') { const s = state(); if (!url.searchParams.has('peek')) lastError = null; return send(200, s); }
+      if (req.method === 'GET' && url.pathname === '/api/state') { 
+        const s = state();
+        if (!url.searchParams.has('peek')) {          /* asked by the screen itself, not by the icon's menu */
+          lastError = null;
+          if (!screenSeen) { screenSeen = true; log('The screen is open.'); }
+        }
+        return send(200, s);
+      }
       if (req.method === 'GET' && url.pathname === '/google-start') {
         login = google.newLogin();
         res.writeHead(302, { Location: google.authUrl(google.parseClient(cfg.googleClient), origin, login) });

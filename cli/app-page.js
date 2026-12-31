@@ -70,7 +70,7 @@ module.exports = (key, native) => `<!doctype html>
   <div class="brand">${theme.icon(42)}<span>DesignTrace</span> <small id="ver"></small></div>
   <form id="addForm" hidden onsubmit="event.preventDefault(); addFile($('addBtn'), 'link1', 'm5')">
     <input id="link1" aria-label="Figma file link" placeholder="Paste a Figma file link to record it" autocomplete="off"><button class="main" id="addBtn">Add file</button></form>
-  <div class="top"><a href="/guide?k=${key}" target="_blank" rel="noopener">Guide</a><a href="https://github.com/rdmdandy/DesignTrace#how-you-use-it" target="_blank" rel="noopener">Help</a>
+  <div class="top"><a href="/guide" target="_blank" rel="noopener">Guide</a><a href="https://github.com/rdmdandy/DesignTrace#how-you-use-it" target="_blank" rel="noopener">Help</a>
     <button id="quitBtn" onclick="quitApp(this)" title="Stops DesignTrace completely. Open it again to turn it back on.">Quit</button></div>
 </header>
 

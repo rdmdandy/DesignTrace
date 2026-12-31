@@ -31,26 +31,22 @@ Copy-Item (Join-Path $nodeDir 'LICENSE') (Join-Path $app 'node-LICENSE.txt')
 Write-Output "   $zipName"
 
 Write-Output "== DesignTrace.exe $version"
-# the icon: the same speech bubble as the one near the clock, 256 x 256
-Add-Type -AssemblyName System.Drawing
-$bitmap = New-Object System.Drawing.Bitmap(256, 256)
-$g = [System.Drawing.Graphics]::FromImage($bitmap)
-$g.SmoothingMode = 'AntiAlias'
-$g.ScaleTransform(8, 8)
-$blue = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(11, 87, 208))
-$g.FillEllipse($blue, 1, 2, 30, 23)
-$g.FillPolygon($blue, [System.Drawing.Point[]]@((New-Object System.Drawing.Point(7, 20)), (New-Object System.Drawing.Point(5, 31)), (New-Object System.Drawing.Point(17, 23))))
-$g.FillRectangle([System.Drawing.Brushes]::White, 8, 9, 16, 3)
-$g.FillRectangle([System.Drawing.Brushes]::White, 8, 15, 11, 3)
-$g.Dispose()
-$png = New-Object System.IO.MemoryStream
-$bitmap.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+# the icon file: every size from design/icons, so Windows never has to scale one (scripts/icons.js draws them)
+$icons = Join-Path $root 'design\icons'
+$pictures = @(16, 20, 24, 32, 40, 48, 64, 128, 256 | ForEach-Object { @{ size = $_; bytes = [System.IO.File]::ReadAllBytes((Join-Path $icons "icon-$_.png")) } })
 $ico = Join-Path $out 'DesignTrace.ico'
 $w = New-Object System.IO.BinaryWriter([System.IO.File]::Create($ico))
-$w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]1)                      # an icon file with one picture
-$w.Write([byte]0); $w.Write([byte]0); $w.Write([byte]0); $w.Write([byte]0)          # 0 means 256
-$w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$png.Length); $w.Write([uint32]22)
-$w.Write($png.ToArray()); $w.Close()
+$w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$pictures.Count)
+$offset = 6 + 16 * $pictures.Count
+foreach ($p in $pictures) {
+  $w.Write([byte]($p.size % 256)); $w.Write([byte]($p.size % 256)); $w.Write([byte]0); $w.Write([byte]0)     # 0 means 256
+  $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$p.bytes.Length); $w.Write([uint32]$offset)
+  $offset += $p.bytes.Length
+}
+foreach ($p in $pictures) { $w.Write([byte[]]$p.bytes) }
+$w.Close()
+# the icon near the clock, in colour (on) and grey (off)
+$tray = foreach ($size in 16, 20, 24, 32, 40, 48) { foreach ($kind in 'icon', 'off') { "/resource:$(Join-Path $icons "$kind-$size.png"),$kind-$size.png" } }
 
 # what Windows shows under Properties > Details
 $info = Join-Path $out 'AssemblyInfo.cs'
@@ -64,12 +60,15 @@ using System.Reflection;
 [assembly: AssemblyFileVersion("$version.0")]
 "@ | Set-Content -Encoding UTF8 $info
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-& $csc /nologo /target:winexe /platform:anycpu /optimize+ /warn:4 /warnaserror+ "/out:$app\DesignTrace.exe" "/win32icon:$ico" "/win32manifest:$PSScriptRoot\app.manifest" `
+& $csc /nologo /target:winexe /platform:anycpu /optimize+ /warn:4 /warnaserror+ "/out:$app\DesignTrace.exe" "/win32icon:$ico" "/win32manifest:$PSScriptRoot\app.manifest" $tray `
   /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "$PSScriptRoot\DesignTrace.cs" $info
 if ($LASTEXITCODE -ne 0) { throw 'DesignTrace.exe did not compile.' }
 
 Copy-Item -Recurse (Join-Path $root 'core') (Join-Path $app 'core')
 Copy-Item -Recurse (Join-Path $root 'cli') (Join-Path $app 'cli')
+New-Item -ItemType Directory -Path (Join-Path $app 'docs') | Out-Null
+Copy-Item (Join-Path $root 'docs\guide.html') (Join-Path $app 'docs\guide.html')
+Copy-Item (Join-Path $root 'docs\guide.html') (Join-Path $app 'DesignTrace guide.html')
 Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'package.json'), (Join-Path $PSScriptRoot 'READ ME FIRST.txt') $app
 
 Remove-Item -Recurse -Force $nodeDir, $nodeZip, $ico, $info

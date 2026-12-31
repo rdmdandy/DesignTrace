@@ -46,6 +46,8 @@ echo "   $TARBALL"
 echo "== DesignTrace $VERSION"
 cp -R "$ROOT/core" "$ROOT/cli" "$RES/app/"
 cp "$ROOT/package.json" "$ROOT/LICENSE" "$RES/app/"
+mkdir -p "$RES/app/docs"
+cp "$ROOT/docs/guide.html" "$RES/app/docs/"
 
 echo "== the menu-bar program"
 swiftc -O -swift-version 5 -target "$ARCH-apple-macos12.0" \
@@ -53,11 +55,17 @@ swiftc -O -swift-version 5 -target "$ARCH-apple-macos12.0" \
 sed "s/__VERSION__/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 
 echo "== icon"
-if swift "$HERE/make-icon.swift" "$OUT/AppIcon.iconset" && iconutil -c icns "$OUT/AppIcon.iconset" -o "$RES/AppIcon.icns"; then
-  echo "   AppIcon.icns"
-else
-  echo "   could not draw the icon; the app gets the standard one"
-fi
+ICONS="$ROOT/design/icons"   # drawn by scripts/icons.js
+SET="$OUT/AppIcon.iconset"
+mkdir -p "$SET"
+for size in 16 32 128 256 512; do
+  cp "$ICONS/mac-$size.png" "$SET/icon_${size}x${size}.png"
+  cp "$ICONS/mac-$((size * 2)).png" "$SET/icon_${size}x${size}@2x.png"
+done
+iconutil -c icns "$SET" -o "$RES/AppIcon.icns"
+cp "$ICONS/menubar-18.png" "$RES/MenuBar.png"
+cp "$ICONS/menubar-36.png" "$RES/MenuBar@2x.png"
+echo "   AppIcon.icns and the menu bar icon"
 
 echo "== sign (ad hoc) and check"
 codesign --force --sign - "$APP"
@@ -71,6 +79,7 @@ STAGE="$OUT/dmg"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
+cp "$ROOT/docs/guide.html" "$STAGE/DesignTrace guide.html"
 DMG="$OUT/DesignTrace-$VERSION-mac-$LABEL.dmg"
 # hdiutil sometimes guesses the size too small ("No space left on device") or finds the
 # volume busy; give it the size and a few tries

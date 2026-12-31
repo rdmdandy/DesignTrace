@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * Builds google-sheet/Code.gs: the single file people paste into Google Apps Script.
- * It is just core/core.js followed by apps-script/glue.js. No bundler, no dependencies.
+ * Builds the files that are made from other files. No bundler, no dependencies.
+ *   google-sheet/Code.gs  what people paste into Google Apps Script: core/core.js, then apps-script/glue.js
+ *   docs/guide.html       the 10-page guide (scripts/guide.js)
+ *   design/system.html    the design system on one page (scripts/design-page.js)
  *
- *   node scripts/build.js          write google-sheet/Code.gs
- *   node scripts/build.js --check  exit 1 if google-sheet/Code.gs is out of date (used by the tests)
+ *   node scripts/build.js          write them
+ *   node scripts/build.js --check  exit 1 if one is out of date (used by the tests)
  */
 const fs = require('fs');
 const path = require('path');
@@ -29,19 +31,20 @@ function build() {
 
 module.exports = { build };
 
+const FILES = { 'google-sheet/Code.gs': build, 'docs/guide.html': require('./guide.js'), 'design/system.html': require('./design-page.js') };
+
 if (require.main === module) {
-  const out = path.join(root, 'google-sheet', 'Code.gs');
-  const text = build();
-  if (process.argv.includes('--check')) {
-    const current = fs.existsSync(out) ? fs.readFileSync(out, 'utf8').replace(/\r\n/g, '\n') : '';
-    if (current !== text) {
-      console.error('google-sheet/Code.gs is out of date. Run: node scripts/build.js');
-      process.exit(1);
+  const check = process.argv.includes('--check');
+  Object.keys(FILES).forEach((name) => {
+    const out = path.join(root, name), text = FILES[name]();
+    if (check) {
+      if ((fs.existsSync(out) ? read(name) : '') === text) return console.log(name + ' is up to date.');
+      console.error(name + ' is out of date. Run: node scripts/build.js');
+      process.exitCode = 1;
+    } else {
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, text);
+      console.log('Wrote ' + name);
     }
-    console.log('google-sheet/Code.gs is up to date.');
-  } else {
-    fs.mkdirSync(path.dirname(out), { recursive: true });
-    fs.writeFileSync(out, text);
-    console.log('Wrote google-sheet/Code.gs (' + text.split('\n').length + ' lines)');
-  }
+  });
 }

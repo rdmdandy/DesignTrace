@@ -17,7 +17,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Net;
 using System.Reflection;
@@ -65,7 +64,7 @@ sealed class TrayApp : IDisposable
     readonly NotifyIcon tray = new NotifyIcon();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
-    readonly Icon iconOn = DrawIcon(Color.FromArgb(11, 87, 208)), iconOff = DrawIcon(Color.FromArgb(140, 140, 140));
+    readonly Icon iconOn = LoadIcon("icon"), iconOff = LoadIcon("off");
     SynchronizationContext main;
     Process engine;
     Dictionary<string, object> state = new Dictionary<string, object>();
@@ -292,20 +291,13 @@ sealed class TrayApp : IDisposable
         Add("Quit DesignTrace (stops recording)", Quit, false);
     }
 
-    /// The same speech bubble as the Mac icon.
-    static Icon DrawIcon(Color color)
+    /// The picture for this screen's icon size, from design/icons (put into the program by build.ps1).
+    static Icon LoadIcon(string kind)
     {
-        using (var bitmap = new Bitmap(32, 32))
-        using (var g = Graphics.FromImage(bitmap))
-        using (var brush = new SolidBrush(color))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.FillEllipse(brush, 1, 2, 30, 23);
-            g.FillPolygon(brush, new[] { new Point(7, 20), new Point(5, 31), new Point(17, 23) });
-            g.FillRectangle(Brushes.White, 8, 9, 16, 3);
-            g.FillRectangle(Brushes.White, 8, 15, 11, 3);
-            return Icon.FromHandle(bitmap.GetHicon());
-        }
+        int want = SystemInformation.SmallIconSize.Width, size = 48;
+        foreach (int s in new[] { 40, 32, 24, 20, 16 }) if (s >= want) size = s;
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(kind + "-" + size + ".png"))
+        using (var bitmap = new Bitmap(stream)) return Icon.FromHandle(bitmap.GetHicon());
     }
 
     // ---- the automated check (smoke-test.ps1): press the menu items and write down what happens ----

@@ -165,11 +165,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func stateArrived(_ fresh: [String: Any]) {
         state = fresh
-        let symbol = flag("paused") ? "bubble.left" : problemCount() > 0 ? "exclamationmark.bubble" : "text.bubble"
-        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "DesignTrace") {
-            image.isTemplate = true
-            statusItem?.button?.image = image
-        }
+        /* off: dimmed, the way macOS shows it for its own icons. A file needs attention: an exclamation mark beside it */
+        statusItem?.button?.appearsDisabled = flag("paused")
+        statusItem?.button?.title = !flag("paused") && problemCount() > 0 ? " !" : ""
     }
 
     private func post(_ path: String, _ body: [String: Any], then: @escaping ([String: Any]?) -> Void) {
@@ -205,9 +203,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func buildStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            if let image = NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "DesignTrace") {
+            if let image = NSImage(named: "MenuBar") {
                 image.isTemplate = true
+                image.accessibilityDescription = "DesignTrace"
                 button.image = image
+                button.imagePosition = .imageLeading
             } else {
                 button.title = "DT"
             }
@@ -296,12 +296,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         wantWindow = true
         if !engineReady { return }
         if window == nil {
-            let frame = NSRect(x: 0, y: 0, width: 720, height: 820)
+            let frame = NSRect(x: 0, y: 0, width: 1080, height: 820)
             let view = WKWebView(frame: frame, configuration: WKWebViewConfiguration())
             view.navigationDelegate = self
             view.uiDelegate = self
             let made = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             made.title = "DesignTrace"
+            made.appearance = NSAppearance(named: .darkAqua)       /* the screen is dark, so the title bar is too */
+            made.backgroundColor = NSColor(srgbRed: 0.106, green: 0.106, blue: 0.106, alpha: 1)
+            view.underPageBackgroundColor = made.backgroundColor
             made.isReleasedWhenClosed = false
             made.minSize = NSSize(width: 480, height: 420)
             made.contentView = view

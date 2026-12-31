@@ -183,6 +183,10 @@ function startApp(cfg, engine, opts) {
     if (req.headers.host !== '127.0.0.1:' + port) return send(403, { error: 'Wrong address.' });
     try {
       if (req.method === 'GET' && url.pathname === '/api/health') return send(200, { ok: true, app: 'designtrace', version: core.FH_VERSION });
+      if (req.method === 'GET' && url.pathname === '/guide') {          /* the same public page as on GitHub: needs no key */
+        const guide = path.join(__dirname, '..', 'docs', 'guide.html');
+        return fs.existsSync(guide) ? send(200, fs.readFileSync(guide, 'utf8'), 'text/html; charset=utf-8') : send(404, { error: 'The guide is not in this copy.' });
+      }
       if (req.method === 'GET' && url.pathname === '/signed-in') {
         return send(200, '<!doctype html><meta charset="utf-8"><title>DesignTrace</title><body style="font:18px system-ui;margin:80px auto;max-width:420px;text-align:center">' +
           (lastError ? 'Google sign-in did not finish. Go back to DesignTrace to see why.' : 'Signed in. You can close this tab and go back to DesignTrace.') + '</body>', 'text/html; charset=utf-8');
@@ -202,10 +206,6 @@ function startApp(cfg, engine, opts) {
       }
       if (url.searchParams.get('k') !== key) return send(403, { error: 'This page was opened with an old link. Open DesignTrace again.' });
       if (req.method === 'GET' && url.pathname === '/') return send(200, page(key, native), 'text/html; charset=utf-8');
-      if (req.method === 'GET' && url.pathname === '/guide') {
-        const guide = path.join(__dirname, '..', 'docs', 'guide.html');
-        return fs.existsSync(guide) ? send(200, fs.readFileSync(guide, 'utf8'), 'text/html; charset=utf-8') : send(404, { error: 'The guide is not in this copy.' });
-      }
       if (req.method === 'GET' && url.pathname === '/api/state') {
         const s = state();
         if (!url.searchParams.has('peek')) {          /* asked by the screen itself, not by the icon's menu */

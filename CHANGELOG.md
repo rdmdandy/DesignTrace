@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.5 - 2026-12-31
+
+- **New screen, dark:** a top bar to paste a Figma link, a menu on the left
+  (Figma files, Settings), an on/off switch, and set-up steps that open one at
+  a time. The layout is modelled on the React Aria documentation site; it is
+  plain HTML and CSS, still without any dependency. In the Mac app's window it
+  follows the Mac's light or dark setting for now.
+- The screen says so clearly when DesignTrace has been closed, and keeps your
+  place when you move through it with the keyboard.
+
 ## 0.3.4 - 2026-12-31
 
 - **Windows: a real app, `DesignTrace.exe`,** instead of a hidden PowerShell

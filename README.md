@@ -20,7 +20,7 @@ Checkout / Payment / Card form   [Focus]
 - **Nothing passes through us.** No DesignTrace server, no shared app, no analytics.
 - **Open source**, MIT licence. Not affiliated with Figma.
 
-> Status: v0.3.4, an early release. The logic is covered by 57 automated tests,
+> Status: v0.3.5, an early release. The logic is covered by 57 automated tests,
 > including stress runs, syncs cut short at every possible point, and simulated
 > Google and Figma services, and the Mac
 > and Windows apps are built and started on real machines by GitHub on every change. If something
@@ -63,7 +63,7 @@ macOS asks you to confirm: right-click DesignTrace in Applications and choose
 **Open**, or open it once and then allow it under **System Settings > Privacy &
 Security > Open Anyway**. See [packaging/mac/README.md](packaging/mac/README.md).
 
-![The DesignTrace Mac app: a window with the four set-up steps, and its icon in the menu bar](docs/images/mac-app.png)
+![The DesignTrace screen: an on/off switch and a list of Figma files, each with an Open sheet button](docs/images/app.png)
 
 **On Windows:** download `…-windows.zip` from the same
 [Releases page](https://github.com/rdmdandy/DesignTrace/releases), unzip it
@@ -100,15 +100,15 @@ The screen walks you through four steps and ticks each one off:
 
 After set-up the screen lists your Figma files. Each has an **Open sheet**
 button, so you never have to look for the sheet in Google Drive. Paste another
-Figma link to add a file; each file gets its own sheet.
+Figma link in the bar at the top to add a file; each file gets its own sheet.
+**Settings**, in the menu on the left, holds the rest.
 
 - **While the app is open it records**, checking Figma every 10 minutes (5 to
   60, your choice). It lives behind its icon (Mac menu bar, Windows
   notification area): closing the window or browser tab leaves it working,
   and the icon's menu opens any file's sheet directly.
-- **You are in control of when it runs.** The top of the screen says
-  "DesignTrace is on" or "off", with a **Turn off / Turn on** button and a
-  **Quit** button. Off means off: not one request goes to Figma or Google,
+- **You are in control of when it runs.** The screen says "DesignTrace is on"
+  or "off", with a switch, and there is a **Quit** button at the top. Off means off: not one request goes to Figma or Google,
   and it stays off until you turn it on. Quit stops the whole app. Nothing is
   left running in the background and nothing is installed as a service.
 - **Nothing is lost while it is off:** turn it on or open it again and it

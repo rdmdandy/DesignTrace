@@ -161,7 +161,7 @@ function startApp(cfg, engine, opts) {
         return home();
       }
       if (url.searchParams.get('k') !== key) return send(403, { error: 'This page was opened with an old link. Open DesignTrace again.' });
-      if (req.method === 'GET' && url.pathname === '/') return send(200, page(key), 'text/html; charset=utf-8');
+      if (req.method === 'GET' && url.pathname === '/') return send(200, page(key, native), 'text/html; charset=utf-8');
       if (req.method === 'GET' && url.pathname === '/api/state') { const s = state(); if (!url.searchParams.has('peek')) lastError = null; return send(200, s); }
       if (req.method === 'GET' && url.pathname === '/google-start') {
         login = google.newLogin();

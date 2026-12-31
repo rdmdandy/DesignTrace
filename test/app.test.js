@@ -193,11 +193,14 @@ test('app: start at login is a single file that can be turned off again', async 
 
 test('app screen: the script in the page is valid and nothing in it is filled in from data', () => {
   const html = page('a'.repeat(36));
+  assert.ok(!html.includes('class="native"') && page('a'.repeat(36), true).includes('class="native"'), 'dark, except in the Mac window, which follows the Mac');
+  const ids = new Set([...html.matchAll(/ id="(\w+)"/g)].map((m) => m[1]));
+  [...html.matchAll(/\$\('(\w+)'\)/g)].forEach((m) => assert.ok(ids.has(m[1]), 'the script uses #' + m[1] + ', so it must be on the page'));
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   assert.equal(scripts.length, 1);
   assert.doesNotThrow(() => new vm.Script(scripts[0]));
   assert.ok(!/innerHTML\s*=\s*[^';]*\b(f|st|r)\./.test(scripts[0]), 'file names and messages go in as text, never as HTML');
-  assert.ok(!/https?:\/\/(?!console\.cloud\.google\.com|www\.figma\.com)[a-z]/.test(html.replace(/http:\/\/127\.0\.0\.1/g, '')), 'no outside addresses except the Google console links and the Figma example');
+  assert.ok(!/https?:\/\/(?!console\.cloud\.google\.com|www\.figma\.com|github\.com\/rdmdandy\/DesignTrace#)[a-z]/.test(html.replace(/http:\/\/127\.0\.0\.1/g, '')), 'no outside addresses except the Google console links, the Figma links and the help of this project');
 });
 
 test('app: off means off, on catches up, and Quit from the screen stops the whole app', async (t) => {

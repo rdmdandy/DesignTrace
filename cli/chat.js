@@ -10,8 +10,8 @@
  */
 (function (root) {
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const day = (at) => { const [y, m, d] = at.slice(0, 10).split('-').map(Number); return DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] + ' ' + d + ' ' + MONTHS[m - 1] + ' ' + y; };
+  /** DD/MM/YYYY */
+  const day = (at) => at.slice(0, 10).split('-').reverse().join('/');
   const initials = (who) => String(who || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   /** Everyone but the owner of this copy, in the order they first spoke, so a person keeps their colour. */
   const people = (d) => { const first = {}; d.threads.forEach((t) => t.items.forEach((m) => { if (m.kind === 'say' && m.who !== d.me && !(first['$' + m.who] < m.at)) first['$' + m.who] = m.at; }));
@@ -60,7 +60,8 @@
       t.items.forEach((m, i) => { const ref = t.id + ':' + i; if (m.was) rows.push({ m, ref, at: m.at, old: true }); rows.push({ m, ref, at: m.edited || m.at }); });
       rows.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
       let before = null, head = !solo;
-      const heads = () => { if (head) out += edit ? `<button class="where" data-open="${esc(t.id)}">${esc(t.frame || 'No frame')} ›</button>` : `<p class="where">${esc(t.frame || 'No frame')}</p>`; head = false; };
+      const part = o && o.fn != null && (t.fn || '') !== o.fn && leaf(d, t.fn) !== t.frame ? `<span class="leaf">${esc(leaf(d, t.fn))}</span>` : '';
+      const heads = () => { if (head) out += edit ? `<button class="where" data-open="${esc(t.id)}">${part}${esc(t.frame || 'No frame')} ›</button>` : `<p class="where">${esc(t.frame || 'No frame')}</p>`; head = false; };
       const late = [];
       rows.forEach((r) => {
         if (r.m.kind === 'version') { late.push(r); return; }
@@ -94,6 +95,10 @@
   }
   const start = (t) => t.items.map((m) => m.at).sort()[0] || '';
 
+  /** From the top function down to this one. A list shows only leaf(): the parents stand in the breadcrumb above it. */
+  const trail = (d, id) => { const f = d.functions.find((x) => x.id === id); return f ? (f.parent ? trail(d, f.parent) : []).concat(f) : []; };
+  const leaf = (d, id) => (d.functions.find((x) => x.id === id) || { name: 'Unsorted' }).name;
+
   /** The threads to share. what: 'all', or { fn }, or { thread }. */
   function pick(d, what) {
     const ids = what && what.fn != null ? within(d, what.fn) : null;
@@ -109,17 +114,21 @@
     const order = []; (function walk(id) { kids(d, id).forEach((f) => { order.push(f.id); walk(f.id); }); })('');
     if (used.has('')) order.push('');
     const parts = order.filter((id) => used.has(id));
-    const title = what && what.thread ? path(d, (threads[0] || {}).fn) : what && what.fn != null ? path(d, what.fn) : d.file;
+    const root = what && what.thread ? (threads[0] || {}).fn || '' : what && what.fn != null ? what.fn : null, title = root == null ? d.file : leaf(d, root);
+    const above = (id) => { const up = trail(d, id).slice(0, -1), from = up.findIndex((f) => f.id === root); return up.slice(from + 1).map((f) => esc(f.name)).join(' › '); };
+    const crumb = (id) => (above(id) ? `<p class="crumbs">${above(id)}</p>` : '');
+    // the tree beside the chat: a parent without threads of its own is only a heading
+    const tree = (id) => kids(d, id).map((f) => { const inner = tree(f.id), n = used.has(f.id); return n || inner ? `<li>${n ? `<a href="#f${esc(f.id)}">${esc(f.name)}<span>${list(f.id).length}</span></a>` : `<b>${esc(f.name)}</b>`}${inner}</li>` : ''; }).join('').replace(/^(?=.)/, '<ul>').replace(/(.)$/, '$1</ul>');
     const list = (id) => threads.filter((t) => (t.fn || '') === id).sort((a, b) => (start(a) < start(b) ? -1 : 1));
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} - DesignTrace</title><style>${o.css}</style></head><body class="shared">
 <header>${o.icon}<div><b>${esc(d.file)}</b><small>Shared by ${esc(d.me)}, ${esc(day(o.now))}. This is a copy: later comments are not in it.</small></div></header>
-<div class="cols"><nav aria-label="Functions">${parts.map((id) => `<a href="#f${esc(id || '0')}">${esc(path(d, id))}<span>${list(id).length}</span></a>`).join('')}</nav>
-<main><h1>${esc(title)}</h1>${parts.map((id) => `<section id="f${esc(id || '0')}">${parts.length > 1 || title !== path(d, id) ? `<h2>${esc(path(d, id))}</h2>` : ''}${jumps(list(id))}${flow(d, list(id), { heads: true })}</section>`).join('')}
+<div class="cols"><nav aria-label="Functions">${root && used.has(root) ? `<a href="#f${esc(root)}">${esc(leaf(d, root))}<span>${list(root).length}</span></a>` : ''}${tree(root || '')}${used.has('') ? `<a href="#f0">Unsorted<span>${list('').length}</span></a>` : ''}</nav>
+<main>${root ? crumb(root) : ''}<h1>${esc(title)}</h1>${parts.map((id) => `<section id="f${esc(id || '0')}">${id !== root ? `${crumb(id)}<h2>${esc(leaf(d, id))}</h2>` : ''}${jumps(list(id))}${flow(d, list(id), { heads: true })}</section>`).join('')}
 </main></div></body></html>
 `;
   }
 
-  const api = { esc, flow, jumps, VOTES, votes, cast, state, says, kids, within, path, pick, search, start, sharePage, initials, people, tone, day };
+  const api = { esc, flow, jumps, VOTES, votes, cast, state, says, kids, within, path, trail, leaf, pick, search, start, sharePage, initials, people, tone, day };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DTChat = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

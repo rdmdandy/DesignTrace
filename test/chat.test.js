@@ -66,7 +66,7 @@ test('date and version share one line, and a date is not repeated across threads
   // a version at the end of one thread joins the next day's line
   const two = drawn([{ id: 'a', items: [say('Amy', '04 10:00', 'x'), v('v2', '04 12:00')] }, { id: 'b', items: [say('Ben', '05 11:00', 'y')] }]);
   assert.equal(marks(two), 2);
-  assert.match(two, /<span class="ver"[^>]*><b>v2<\/b> <small>Wed 4 March 2026<\/small><\/span><span class="date">Thu 5 March 2026/);
+  assert.match(two, /<span class="ver"[^>]*><b>v2<\/b> <small>04\/03\/2026<\/small><\/span><span class="date">05\/03\/2026/);
 });
 
 test('edited: the first text is its own bubble, higher up, and the new one links to it', () => {
@@ -80,6 +80,15 @@ test('search: finds comments by word, person and frame, and the first text of an
   assert.deepEqual(refs('legal'), ['a:0', 'a:0 old']);
   assert.deepEqual(refs('amy card'), ['a:1']);
   assert.deepEqual([refs('nothing'), refs('  ')], [[], []]);
+});
+
+test('shared file: a parent is named once above its functions, not in every line', () => {
+  const f = [{ id: '1', name: 'Checkout', parent: '' }, { id: '2', name: 'Card form', parent: '1' }, { id: '3', name: 'Promo', parent: '1' }], t = (id, fn) => ({ id, fn, frame: 'x', items: [say('Amy', '04 10:00', 'Hi')] }), o = { css: '', icon: '', now: '2026-03-05 10:00' };
+  const d = { file: 'File', me: 'Dee', functions: f, threads: [t('a', '2'), t('b', '3')] }, all = C.sharePage(d, 'all', o), one = C.sharePage(d, { fn: '2' }, o);
+  assert.match(all, /<nav[^>]*><ul><li><b>Checkout<\/b><ul><li><a href="#f2">Card form<span>1<\/span><\/a><\/li><li><a href="#f3">Promo/);
+  assert.ok(!all.includes('Checkout / '));
+  assert.match(one, /<p class="crumbs">Checkout<\/p><h1>Card form<\/h1>/);
+  assert.deepEqual(C.trail(d, '3').map((x) => x.name), ['Checkout', 'Promo']);
 });
 
 test('prototype: its scripts are valid', () => {

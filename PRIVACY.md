@@ -1,45 +1,54 @@
 # Privacy
 
 DesignTrace is a program that runs on your own computer. The people who write
-it receive nothing from it: there is no DesignTrace server, no DesignTrace
-account, no usage reporting, no advertising and no AI model.
+it receive nothing from it: there is no DesignTrace server, no account, no usage
+reporting and no advertising.
 
 ## What it reads
 
-- **From Figma:** the comments, replies, resolved status, commenters' Figma
-  names, version list and frame names of the files you add. It never writes to
-  Figma.
-- **From Google:** only the Google Sheets, and the one folder, it created itself (permission
-  `drive.file`). It cannot see any other file in your Drive.
+From Figma, for the files you add: the comments, replies, reactions, resolved
+status, the Figma names of the people who wrote them, and the names of pages,
+sections and artboards, with the biggest text on an artboard that has no name.
+
+It writes to Figma only if you turn on **Vote from DesignTrace**: then it adds or
+removes your emoji on a comment.
 
 ## Where it goes
 
-- The comments are written to a Google Sheet in **your own** Google Drive, one
-  sheet per Figma file. Whoever you share that sheet, or its folder, with can
-  read them.
-- Your settings, your Google sign-in and your Figma token stay in the folder
-  `.designtrace` in your home folder on your computer.
-- A small log on your computer holds file names and counts, never comment text
-  or tokens.
+- The record is a folder on your computer (`.designtrace/record` in your home
+  folder), or a folder you choose. If you choose a synced or shared folder,
+  everyone with access to it can read the comments, and the company that runs it
+  stores them.
+- Your settings and your Figma token stay in `.designtrace` in your home folder,
+  also when the record is somewhere else.
+- A small log holds file names and counts, never comment text or tokens.
 
-It talks to Figma and Google and to nobody else. Data from Google is used only
-to keep those sheets up to date. It is not sold, shared, or used for anything
-else.
+It talks to `api.figma.com` and to nobody else.
+
+## When something leaves your computer
+
+Only when you do it yourself:
+
+- **Share history** and **Export** save a file. Whoever gets it can read it. You
+  can hide the names of people and the links to Figma in a shared file. That
+  covers everyone who commented or voted. Other names inside a comment stay, so
+  look at it first.
+- **Sort with your own AI** gives you a text to copy. It holds comments, without
+  the names of who wrote them. Paste it only into an AI your company allows.
+  DesignTrace never calls an AI.
 
 ## Removing it
 
-- Quit DesignTrace and delete the `.designtrace` folder: this removes the
-  sign-ins and settings.
-- Remove its access at <https://myaccount.google.com/permissions>, and delete
-  the token in Figma under Settings > Security.
-- The sheets are yours: keep or delete them in Google Drive.
+Quit DesignTrace and delete the `.designtrace` folder (and your own record
+folder, if you chose one). Delete the token in Figma under Settings > Security.
+"Stop recording" in the app keeps what was saved, and so does deleting a comment
+in Figma: DesignTrace keeps comments that were deleted there, marked as gone.
 
 ## Who is responsible
 
-You sign in through a Google client that you or your company created, so you or
-your company decide what is recorded and who sees it. If you record comments
-from other people, tell them. A company can link its own privacy policy in its
-Google client instead of this page.
+You or your company decide what is recorded and who sees it. If you record
+comments from other people, tell them. Data protection law may apply to you,
+because the record holds names and what people wrote.
 
 Technical details are in [SECURITY.md](SECURITY.md). For questions, open an
 issue on the GitHub repository, without real Figma data or tokens.

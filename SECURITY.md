@@ -2,33 +2,35 @@
 
 ## What DesignTrace can reach
 
-- **Figma:** read-only calls to `api.figma.com` for the one file you connect:
-  comments, version list, and frame names. It never writes to Figma.
-- **Route A (automatic):** it signs in to Google with a client you created
-  yourself and asks for one permission, `drive.file`: it can create sheets and
-  one folder for them, edit what it created, and cannot see any other file. It stores its
-  settings in `~/.designtrace`.
-- **Route B (script inside the sheet):** the script is limited to the sheet it
-  is pasted into (`@OnlyCurrentDoc`). It asks for permission to edit that
-  sheet, to call an external service (Figma), and to create its own timed
-  triggers.
-- **Route C (files only):** it reads and writes only inside its `data/` folder
-  (or the folder you pass with `--out`).
+- **The internet:** only `https://api.figma.com`, only for the files you add. All
+  requests are in one file, `cli/figma.js`, and it refuses redirects, so your
+  token cannot be sent to another address. Without voting it only sends GET
+  requests: comments, and the names of pages, sections and artboards.
+- **Voting,** off until you turn it on, adds and removes your own emoji reactions.
+  Figma refuses this unless your token has `file_comments:write`.
+- **Your disk:** its own folder `~/.designtrace`, and the record folder if you
+  choose another one.
 
-There is no DesignTrace server and no shared DesignTrace app at Google or
-Figma. No data is sent anywhere else, no usage is reported, and no AI model is
-called.
+There is no DesignTrace server. No usage is reported and no AI is called.
 
 ## The app screen
 
-Route A shows a screen served from your own computer at `127.0.0.1`, port
-47615, for as long as the app runs. It answers only requests that carry a key
-made fresh at every start (known to the Mac app's own window or the Windows
-icon, or printed in your terminal), only on that exact address, and only JSON requests, so another
-web page cannot drive it. Without the key it says only that it is running and
-which version. Google's answer to the sign-in is checked against a one-time
-value (state) and a code challenge (PKCE). The guide (`/guide`) needs no key: it is
-the same public page as in this repository.
+The screen is served from your own computer at `127.0.0.1`, port 47615, for as
+long as the app runs. Other computers cannot reach it.
+
+- It answers only requests that carry a key made fresh at every start, and only
+  on that exact address, so another web page cannot drive it. Without the key it
+  says only that it is running and which version, and shows the public guide.
+- The page may load nothing from outside, and runs only its own script (content
+  security policy with a one-time value).
+- Names and comments from Figma are untrusted and shown as text, never as HTML.
+- Your token is never sent to the screen. It is typed in once and only replaced.
+
+## Shared files
+
+A shared file is one HTML file without scripts, and its own policy forbids
+loading anything. It cannot call home. An exported table marks every cell that
+could be a spreadsheet formula as text.
 
 ## The Mac app
 
@@ -75,28 +77,33 @@ the same public page as in this repository.
   counts, never comment text or tokens.
 - If DesignTrace.exe ends for any reason, the engine stops with it.
 
-## Your Figma token and Google sign-in
+## Your Figma token
 
-- Route A: stored in `~/.designtrace/credentials.json`, created so that only
-  your user account can read it. They are not encrypted on disk, the same as
-  other command-line tools. Delete the folder to remove them.
-- Route B: stored in the Apps Script *user* properties of the person who
-  ran Set up. Other editors of the sheet cannot read it. The timed trigger runs
-  as that person. "Disconnect" deletes it.
-- Route C: taken from the `FIGMA_TOKEN` environment variable or typed at
-  start. It is never written to disk.
-- Give the token only the read scopes listed in the README, and set an expiry.
-- A Figma token is not limited to one file: it can read comments on every file
-  your account can open. DesignTrace only requests the files you connect.
+- It is in `~/.designtrace/credentials.json`, created so that only your user
+  account can read it. It is not encrypted, the same as with other command-line
+  tools. **Settings > Remove the token from this computer** deletes it.
+- It is never written to the record, the log, a shared file or an export.
+- Give it only `file_comments:read` and `file_content:read`, and set an expiry.
+- A Figma token is not limited to one file: it can read every file your account
+  can open. DesignTrace only asks for the files you add.
 
 ## Things to know before using it at work
 
-- Anyone who can open the sheet can read the recorded comments, including
-  comments that were later deleted in Figma. Share the sheet accordingly.
-- An editor of the sheet can also edit the script. Give edit access only to
-  people you would trust with the comments.
-- Comment text is treated as untrusted: it is written as plain text and cannot
-  become a spreadsheet formula.
+- Whoever can open the record folder or a shared file can read the comments,
+  including comments that were later edited or deleted in Figma.
+- The record is not encrypted. Use disk encryption (BitLocker, FileVault).
+- Someone who can write to a shared record folder could change what others see.
+  Share it only with people you trust with the comments.
+- Ask whoever is responsible for data protection before you record other
+  people's comments for a long time. See [PRIVACY.md](PRIVACY.md).
+
+## What the tests check
+
+`test/leak.test.js` runs the whole app against a pretend Figma and fails if
+anything but `api.figma.com` is called, if the token turns up in any file but
+`credentials.json`, if the screen answers a stranger, if a hostile name or
+comment becomes HTML, a script or a formula, or if this repository holds a
+token, an email address or a real file link.
 
 ## Reporting a problem
 

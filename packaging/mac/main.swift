@@ -4,13 +4,12 @@
 // the Node binary inside this app). While this app is open it records; Quit
 // stops everything; opening it again turns it back on.
 //
-//   - menu-bar icon: open the app screen, open any file's Google Sheet, turn
-//     recording off and on, sync now, start at login, quit
+//   - menu-bar icon: open the app screen, turn
+//     recording off and on, check now, start at login, quit
 //   - one window showing the app screen, which the engine serves on 127.0.0.1
-//   - Google sign-in and all outside links open in the normal browser
+//   - Figma and all outside links open in the normal browser
 //
-// Nothing here talks to the internet. Only the engine does, and only to Google
-// and Figma.
+// Nothing here talks to the internet. Only the engine does, and only to Figma.
 
 import Cocoa
 import WebKit
@@ -191,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func isSetUp() -> Bool {
-        return flag("client") && flag("google") && flag("figma") && !files().isEmpty
+        return !files().isEmpty
     }
 
     private func problemCount() -> Int {
@@ -244,16 +243,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(top)
         menu.addItem(NSMenuItem.separator())
         menu.addItem(menuItem(isSetUp() ? "Open DesignTrace…" : "Finish set-up…", #selector(openWindow)))
-        for file in list {
-            guard let name = file["name"] as? String, let sheet = file["sheetUrl"] as? String else { continue }
-            let item = menuItem("Open sheet: " + name, #selector(openSheet(_:)))
-            item.representedObject = sheet
-            menu.addItem(item)
-        }
         menu.addItem(NSMenuItem.separator())
         if isSetUp() {
             menu.addItem(menuItem(flag("paused") ? "Turn on" : "Turn off (pause recording)", #selector(togglePaused)))
-            if !flag("paused") { menu.addItem(menuItem("Sync now", #selector(syncNow))) }
+            if !flag("paused") { menu.addItem(menuItem("Check Figma now", #selector(syncNow))) }
         }
         let login = menuItem("Start at login", #selector(toggleStartAtLogin))
         login.state = flag("startAtLogin") ? .on : .off
@@ -264,11 +257,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func openWindow() {
         showWindow()
-    }
-
-    @objc private func openSheet(_ sender: NSMenuItem) {
-        guard let text = sender.representedObject as? String, text.hasPrefix("https://"), let link = URL(string: text) else { return }
-        NSWorkspace.shared.open(link)
     }
 
     @objc private func syncNow() {
@@ -330,7 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return link.scheme == "http" && link.host == "127.0.0.1" && link.port == enginePort
     }
 
-    /// Google sign-in, the Google Sheets and Figma all open in the person's normal browser.
+    /// Figma, the guide, and the files to share all open in the person's normal browser.
     private func openOutside(_ link: URL) {
         if link.scheme == "https" || isOurs(link) { NSWorkspace.shared.open(link) }
     }

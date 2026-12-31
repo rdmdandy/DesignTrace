@@ -1,13 +1,12 @@
 // DesignTrace for Windows: a small icon near the clock.
 //
 // It starts the DesignTrace engine (cli/designtrace.js, run by the node.exe in
-// this folder) and gives it an icon with a menu: open the screen, open a
-// file's Google Sheet, turn recording off and on, sync now, start when I log
-// in, quit. The Mac app (packaging/mac/main.swift) does the same.
+// this folder) and gives it an icon with a menu: open the screen, turn
+// recording off and on, check now, start when I log in, quit. The Mac app (packaging/mac/main.swift) does the same.
 //
 // Quit stops everything. If this program goes away for any reason, the engine
 // stops too, because it watches the input we hold open. Nothing here talks to
-// the internet; only the engine does, and only to Google and Figma.
+// the internet; only the engine does, and only to Figma.
 //
 // Built by build.ps1 with the C# compiler that is part of Windows (C# 5).
 
@@ -264,7 +263,7 @@ sealed class TrayApp : IDisposable
     {
         while (menu.Items.Count > 0) menu.Items[0].Dispose();
         var files = Files();
-        bool ready = Is("client") && Is("google") && Is("figma") && files.Count > 0;
+        bool ready = files.Count > 0;
         int problems = files.FindAll(delegate(Dictionary<string, object> f) { return Text(f, "problem") != ""; }).Count;
 
         Add(!ready ? "Set-up is not finished"
@@ -272,18 +271,13 @@ sealed class TrayApp : IDisposable
             : problems > 0 ? "Running, but " + problems + (problems == 1 ? " file needs" : " files need") + " attention"
             : "Recording " + files.Count + (files.Count == 1 ? " Figma file" : " Figma files"), null, false);
         menu.Items.Add(new ToolStripSeparator());
-        Add(ready ? "Open DesignTrace (settings)" : "Finish set-up", ShowScreen, false);
-        foreach (var file in files)
-        {
-            string sheet = Text(file, "sheetUrl");
-            if (sheet.StartsWith("https://docs.google.com/", StringComparison.Ordinal)) Add("Open sheet: " + Text(file, "name"), delegate { Open(sheet); }, false);
-        }
+        Add(ready ? "Open DesignTrace" : "Finish set-up", ShowScreen, false);
         menu.Items.Add(new ToolStripSeparator());
         if (ready && Is("paused")) Add("Turn on", delegate { Tell("/api/settings", new { paused = false }); }, false);
         else if (ready)
         {
             Add("Turn off (pause recording)", delegate { Tell("/api/settings", new { paused = true }); }, false);
-            Add("Sync now", delegate { Tell("/api/sync", new { }); }, false);
+            Add("Check Figma now", delegate { Tell("/api/sync", new { }); }, false);
         }
         bool atLogin = Is("startAtLogin");
         Add("Start when I log in", delegate { Tell("/api/settings", new { startAtLogin = !atLogin }); }, atLogin);
@@ -330,7 +324,7 @@ sealed class TrayApp : IDisposable
         note("after ticking");
         press("Start when I log in");
         note("after unticking");
-        if (Is("client")) { press("Turn o"); note("after the switch"); }
+        if (Files().Count > 0) { press("Turn o"); note("after the switch"); }
         File.WriteAllLines(report, lines.ToArray());
         OnMainThread(Quit);
     }

@@ -54,7 +54,7 @@ $info = Join-Path $out 'AssemblyInfo.cs'
 using System.Reflection;
 [assembly: AssemblyTitle("DesignTrace")]
 [assembly: AssemblyProduct("DesignTrace")]
-[assembly: AssemblyDescription("Records Figma comment threads into a Google Sheet. https://github.com/rdmdandy/DesignTrace")]
+[assembly: AssemblyDescription("Every Figma comment as a chat, sorted by function. https://github.com/rdmdandy/DesignTrace")]
 [assembly: AssemblyCopyright("MIT licence")]
 [assembly: AssemblyVersion("$version.0")]
 [assembly: AssemblyFileVersion("$version.0")]

@@ -1,333 +1,121 @@
 /**
- * The DesignTrace app screen: one page, plain HTML, no dependencies, dark.
- * First it is the set-up (four steps, once), then the list of Figma files with
- * their Google Sheets. The Mac app shows it in its own window; everywhere else
- * it opens in the browser.
+ * The app screen: one page, plain HTML, no dependencies, dark. First two steps of
+ * set-up, once; then the functions, the threads and the chat. What it does is in
+ * screen.js. Colours and components come from theme.js (the design system).
  *
- * Colours, components and the logo come from theme.js (the design system). The
- * layout follows https://react-aria.adobe.com/. Only what this page alone
- * needs is styled here.
- *
- * The key in every link belongs to this one start of the app, so other
- * programs' web pages cannot drive it (cli/app.js checks it).
+ * The same page with made-up comments, and nothing saved, is design/chat-prototype.html.
  */
+const fs = require('fs');
+const path = require('path');
 const theme = require('./theme.js');
-const steps = require('./setup-steps.js');
+const C = require('./chat.js');
 
-/** One set-up step: a header that opens and closes, also after it is done. */
-const step = (n, title, body) => `
-<section class="card step" id="s${n}"><h2><button type="button" class="fold" id="t${n}" aria-expanded="false" aria-controls="b${n}" onclick="fold(${n})"><span class="n pop${n}">${n}</span><span class="grow">${title}</span>${theme.chevron}</button></h2>
-  <p class="msg" id="m${n}" role="status"></p>
-  <div class="body" id="b${n}" hidden>${body}</div></section>`;
+const css = `${theme.css}${theme.chatCss}
+  :root { --bar: #262626; } html, body { height: 100%; } .app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .bar { display: flex; align-items: center; gap: 14px; padding: 12px 20px; } .bar b { font: 800 19px/1.2 var(--display); } .bar small { color: var(--soft); display: block; font: 400 13px/1.3 ${theme.FONT}; } .seek { order: 1; margin-left: auto; display: flex; gap: 8px; } #share { order: 2; } .seek input { margin: 0; width: 260px; border-radius: 99px; padding: 8px 16px; } .seek select { height: auto; min-width: 118px; border-radius: 99px; padding-left: 16px; } .seek select.set { box-shadow: inset 0 0 0 1.5px var(--pink); }
+  .panes { display: grid; grid-template-columns: 250px 320px minmax(0, 1fr); min-height: 0; } .panes > * { min-height: 0; overflow: auto; }
+  .tree { padding: 8px 12px 20px; } .tree ul { list-style: none; margin: 0; padding: 0; } .tree ul ul { margin-left: 15px; padding-left: 7px; border-left: 1px solid var(--faint); }
+  .line { display: flex; align-items: center; border-radius: 8px; } .line.now { background: var(--raised); } .fn { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; text-align: left; background: none; border-radius: 8px; padding: 8px 10px; font-weight: 500; } .fn span { flex: 1; overflow: hidden; text-overflow: ellipsis; } .fn small { color: var(--soft); } .now .fn { font-weight: 700; } .now .fn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--pink); }
+  .more { background: none; color: var(--soft); padding: 6px 9px; border-radius: 8px; letter-spacing: 1px; } .line:not(:has(.more)) { padding-right: 36px; } @media (hover: hover) { .more { opacity: 0; } .line:hover .more, .more:focus-visible, .now .more { opacity: 1; } }
+  .heading { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 10px; margin: 18px 0 6px; } .heading h2 { font-size: 14px; letter-spacing: 0; margin: 0; color: var(--soft); } .heading button { padding: 4px 12px; font-size: 13px; }
+  #menu { inset: auto; margin: 0; width: 210px; background: #2c2c2c; color: var(--text); border: 1px solid #505050; border-radius: 14px; padding: 6px; box-shadow: 0 10px 28px #000a; } #menu p { margin: 4px 10px 6px; font-size: 13px; color: var(--soft); } #menu button { display: block; width: 100%; text-align: left; background: none; border-radius: 8px; padding: 8px 10px; font-weight: 500; } #menu button:hover { background: #3d3d3d; }
+  .drop { outline: 2px dashed var(--yellow) !important; outline-offset: -2px; background: #3a3410 !important; } .tree .hint { padding: 0 6px; margin-top: 16px; font-size: 13px; } .tree input { width: 100%; }
+  .talks { background: var(--card); border-radius: 16px 0 0 0; padding: 14px 10px; display: flex; flex-direction: column; } #talks { flex: 1; } .talks header { display: flex; align-items: center; gap: 8px; margin: 0 6px 8px 10px; } .talks h2 { font-size: 19px; margin: 0; } .talks header > button { padding: 6px 13px; font-size: 13px; }
+  .talk { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 11px; width: 100%; text-align: left; background: none; border-radius: 12px; padding: 11px 10px; white-space: normal; cursor: grab; } .talk[aria-current] { background: var(--raised); } .talk .av { width: 38px; height: 38px; } .talk p { margin: 0; font-weight: 400; color: var(--soft); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .talk strong { display: flex; justify-content: space-between; gap: 8px; } .talk strong small { font-weight: 500; color: var(--soft); white-space: nowrap; } .talk strong small.ok { color: var(--ok); } .talk strong small.ai { color: var(--text); } .talk .tally { font-size: 12.5px; font-weight: 500; display: flex; gap: 10px; margin-top: 2px; }
+  .chips { display: flex; gap: 4px; margin: 0 6px 8px 8px; } .chips button { padding: 5px 12px; font-size: 13px; background: none; color: var(--soft); box-shadow: inset 0 0 0 1px var(--faint); } .chips button[aria-pressed=true] { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--pink); } #scopes button { padding: 5px 10px; }
+  .talk .full { display: block; font-weight: 400; } .talk .from { display: block; font-weight: 400; font-size: 12.5px; color: var(--soft); margin-top: 2px; } [data-hit] { cursor: pointer !important; } #file { height: 30px; min-width: 230px; max-width: 100%; margin-left: -10px; padding-left: 10px; background-color: transparent; font: 800 18px/1.2 var(--display); }
+  .head { flex: 1; min-width: 0; } .crumbs:empty { display: none; } #where { max-height: 60vh; overflow: auto; margin: 0 -8px; } #where ul { list-style: none; margin: 0; padding: 0; } #where ul ul { margin-left: 16px; padding-left: 8px; border-left: 1px solid var(--line); } #where button { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: none; border-radius: 8px; padding: 9px 10px; font-weight: 500; white-space: normal; } #where button:hover:not([disabled]) { background: var(--raised); } #where button[disabled] { cursor: default; } #where button:focus-visible { outline-offset: -2px; } #where small { color: var(--soft); }
+  #file { white-space: nowrap; overflow: clip; overflow-clip-margin: content-box; text-overflow: ellipsis; } .bar > div { min-width: 0; }
+  /* voting: over the top edge of the bubble; on a phone the rest goes dim */
+  #vote { position: fixed; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; background: #333; border: 1px solid #505050; border-radius: 22px; padding: 5px; box-shadow: 0 8px 28px #000b; max-width: calc(100vw - 20px); } #vote p { margin: 0 4px 0 12px; font-size: 13px; color: var(--soft); } #vote button { padding: 6px 12px; background: none; } #vote button:hover { background: #4a4a4a; } #vote button[aria-pressed=true] { background: var(--base); box-shadow: inset 0 0 0 1.5px var(--pink); }
+  #dim { position: fixed; inset: 0; z-index: 7; background: #000a; } .held { position: relative; z-index: 8; } [data-vote]:focus-visible { outline: none; } [data-vote]:focus-visible .bub, .note[data-vote]:focus-visible { outline: 2px solid var(--pink-text); outline-offset: 2px; }
+  @media (hover: none) { [data-vote] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }
+  .talk .pickme { width: 26px; height: 26px; margin: 6px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font: 800 14px/1 var(--display); color: var(--ink); } .talk[aria-pressed=true] .pickme { background: var(--pink); border-color: var(--pink); }
+  .movebar { position: sticky; bottom: -14px; background: var(--card); padding: 12px 6px; border-top: 1px solid var(--faint); } .movebar button { width: 100%; }
+  .room { background: var(--base); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden !important; } .top { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--faint); min-height: 65px; } .top h1 { font-size: 21px; letter-spacing: -.01em; margin: 0; } .top .head { flex: 1 1 200px; } .flow { overflow: auto; padding: 18px 24px 28px; } .flow > .chat { max-width: 780px; margin: 0 auto; } .pill.ai { color: var(--text); }
+  .addver { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: 12.5px; line-height: 18px; padding: 3px 12px; }
+  button.ver { display: inline-flex; align-items: center; gap: 8px; text-align: left; padding-left: 0; user-select: none; -webkit-user-select: none; } .grab { display: grid; place-items: center; align-self: stretch; padding: 0 2px 0 12px; margin: -5px 0; cursor: grab; touch-action: none; opacity: .8; } .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+  .ghost { position: fixed; z-index: 9; pointer-events: none; border-radius: 99px; box-shadow: 0 8px 24px #000a; transform: translate(-16px, -50%); max-width: 80vw; } .lifted { opacity: .35; } .slot { height: 0; border-top: 3px solid var(--yellow); border-radius: 3px; margin: -4px 0; }
+  .ver[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--yellow); }
+  .verbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 24px 14px; border-top: 1px solid var(--faint); } .verbar input { flex: 1 1 180px; margin: 0; }
+  .back, .touch { display: none; } dialog { background: var(--card); color: var(--text); border: 1px solid #444; border-radius: 18px; padding: 24px 28px; width: min(480px, 92vw); } dialog::backdrop { background: #000a; } dialog h2 { margin: 0 0 12px; } dialog label { display: flex; gap: 10px; padding: 7px 0; cursor: pointer; } dialog input { accent-color: var(--pink); width: 17px; height: 17px; } dialog .row { margin-top: 16px; }
+  #toast { position: fixed; left: 50%; top: 12px; z-index: 5; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: var(--text); color: var(--ink); border-radius: 99px; padding: 6px 8px 6px 20px; min-height: 40px; font-weight: 600; font-size: 14px; max-width: 94vw; } #toast button { background: var(--ink); color: var(--text); padding: 5px 14px; } #toast span { padding-right: 10px; } .empty { color: var(--soft); padding: 40px 10px; text-align: center; }
+  /* Phone: one screen at a time, and the page itself scrolls, so it also works inside mail and file viewers. */
+  @media (max-width: 900px) { html, body { height: auto; } .app { display: block; height: auto; } .panes { display: block; } .panes > *, .flow { overflow: visible !important; } .panes > * { display: none; }
+    [data-view=tree] .tree { display: block; } [data-view=list] .talks { display: block; min-height: 80vh; } [data-view=room] .room { display: block; min-height: 100vh; } [data-view=room] .bar { display: none; }
+    /* from the top down: title, search and filter, then the main area on its own dark panel */
+    body { background: var(--bar); } .bar { flex-wrap: wrap; gap: 12px; padding: 12px 16px 14px; } .bar > div:first-of-type { flex: 1; min-width: 0; } .seek { order: 9; width: 100%; margin: 0; } .seek input { flex: 1; width: auto; min-width: 0; } #file { font-size: 16px; min-width: 0; padding-right: 30px; background-position: right 6px center; } .bar small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    [data-view=list] .app { display: flex; flex-direction: column; min-height: 100vh; } [data-view=list] .panes, [data-view=list] .talks { display: contents; } [data-view=list] .talks header { order: 1; margin: 0; padding: 12px 14px 0; } [data-view=list] .bar { order: 2; } [data-view=list] .bar > :not(.seek) { display: none; } #scopes { order: 3; margin: -4px 14px 12px; } #talks { order: 4; } .movebar { order: 5; }
+    .tree, #talks { background: var(--base); border-radius: 20px 20px 0 0; } .tree { padding: 12px 12px 40px; min-height: calc(100vh - 130px); } #talks { padding: 8px 8px 40px; } .fn { padding: 13px 10px; font-size: 16px; } .more { padding: 12px 14px; font-size: 18px; opacity: 1; } .line:not(:has(.more)) { padding-right: 48px; } .heading { margin: 22px 0 8px; } .heading h2 { font-size: 15px; } .heading button { padding: 8px 16px; font-size: 14px; } #menu button { padding: 13px 10px; font-size: 16px; } #menu { width: 240px; }
+    .chips button, .talks header > button { padding: 9px 15px; font-size: 14px; } #scopes button { padding: 9px 12px; } .chips { flex-wrap: wrap; } input.field, select { font-size: 16px; } .mouse { display: none; } .touch { display: inline !important; } .talk { font-size: 15px; padding: 13px 8px; } .movebar { bottom: 0; padding: 12px 14px 16px; background: var(--bar); }
+    #vote { flex-direction: column; align-items: stretch; width: 220px; border-radius: 18px; } #vote p { margin: 6px 12px 2px; font-size: 14px; } #vote button { padding: 11px 12px; font-size: 16px; text-align: left; border-radius: 12px; }
+    #toast { top: auto; bottom: 20px; width: max-content; max-width: calc(100vw - 24px); }
+    .back { display: inline-block; } .back[aria-label] { font-size: 22px; line-height: 24px; padding: 8px 16px; } .top { position: sticky; top: 0; z-index: 2; background: var(--bar); border: 0; padding: 10px 14px 12px; gap: 8px; } .top h1 { font-size: 18px; line-height: 1.3; } .top .head { flex: 1 1 0; } #status { display: none; } #jumps { order: 9; flex-basis: 100%; } #jumps:empty { display: none; } #move { padding: 7px 16px; } .crumbs button { padding: 4px 6px; font-size: 14px; } #where button { padding: 13px 10px; font-size: 16px; } #reply { display: none; } .bar > svg { width: 32px; height: 32px; }
+    .flow { padding: 14px 14px 32px; } .verbar { position: sticky; bottom: 0; z-index: 2; background: var(--bar); padding: 12px 14px 16px; } }
+  .av.v { background: var(--violet); color: #fff; }
+  /* only in the app */
+  #live { display: block; background: none; padding: 0; font: 400 13px/1.3 ${theme.FONT}; color: var(--soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: left; border-radius: 4px; } #live:hover { text-decoration: underline; } #live.bad, small.bad { color: var(--bad) !important; } #gear { order: 2; } #reply { font-size: 14px; }
+  #settings { width: min(680px, 94vw); max-height: 88vh; padding: 0 28px 24px; } #settings > .row:first-child { position: sticky; top: 0; z-index: 1; background: var(--card); padding: 20px 0 12px; } #settings h3 { font: 800 17px/1.3 var(--display); margin: 26px 0 6px; } #settings .row { margin: 0; } #settings label { padding: 0; } #settings .list .row { padding: 10px 0; } #settings form.row { align-items: center; margin: 8px 0; } #settings form .field { flex: 1; width: auto; height: auto; margin: 0; } #settings .switch { padding: 6px 0; } #settings .switch input { width: 44px; height: 26px; } #settings .hint { margin: 2px 0 8px; } #settings .pair { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 6px 0; }
+  #ideas { width: min(620px, 94vw); max-height: 88vh; } #ideaList { margin: 0 0 14px; } .idea { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--faint); } .idea input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--pink); } .idea .field { margin: 0; width: 100%; height: auto; } .idea p { grid-column: 2 / 4; margin: 0; font-size: 13px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .idea small { color: var(--soft); } #ai .pair { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; } #ai .hint { margin-bottom: 8px; }
+  .setup { max-width: 760px; margin: 0 auto; padding: 56px 24px 60px; } .setup .card { padding: 24px 28px; } .setup h2 { display: flex; gap: 14px; align-items: center; margin: 0 0 12px; } .setup ol { margin: 0 0 14px; padding-left: 20px; } .setup li { margin: 0 0 8px; } .setup .two { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 26px; align-items: start; } .setup .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; font: 800 20px/1 var(--display); } .bye { max-width: 460px; margin: 90px auto; font-size: 17px; padding: 0 20px; }
+  .pic { background: #f7f7f8; color: #1f1f1f; border-radius: 10px; padding: 12px 14px; font: 13px/1.4 Arial, sans-serif; } .pic div { display: flex; gap: 8px; align-items: center; margin-top: 9px; padding: 3px 5px; } .pic i { width: 15px; height: 15px; border: 1.5px solid #5f6368; border-radius: 3px; display: inline-grid; place-items: center; font: 11px/1 Arial; } .pic .on { border-radius: 6px; box-shadow: 0 0 0 3px var(--pink); } .pic .on i { background: #0b57d0; border-color: #0b57d0; color: #fff; }
+  @media (max-width: 900px) { .setup .two { grid-template-columns: minmax(0, 1fr); } #settings { padding: 0 18px 20px; } }`;
 
-/** What was filled in stays locked until the person asks to change it. Nothing is lost by looking. */
-const locked = (n, what, input) => `
-  <div class="lock" id="lock${n}" hidden><span class="grow">${what} is saved on this computer.</span><button type="button" onclick="unlock(${n}, true)">Unlock to replace</button></div>
-  <div id="in${n}">${input}<button type="button" class="cancel" id="cancel${n}" hidden onclick="unlock(${n}, false)">Keep the saved one</button></div>`;
+const tick = (name, on) => `<div${on ? ' class="on"' : ''}><i>${on ? '✓' : ''}</i>${name}</div>`;
+const picture = `<div class="pic" role="img" aria-label="Figma: only file_comments:read and file_content:read are ticked"><b>Generate new token</b>${tick('current_user:read')}${tick('file_comments:read', 1)}${tick('file_comments:write')}${tick('file_content:read', 1)}${tick('file_metadata:read')}</div>`;
+const out = (url, text) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+const tokenForm = (msg, label) => `<form class="row" data-token="${msg}"><input class="field" type="password" autocomplete="off" aria-label="Figma token" placeholder="figd_…" required><button class="main" data-busy="Checking…">${label}</button></form><p class="msg" id="${msg}" role="status"></p>`;
+const linkForm = (id, msg, label) => `<form class="row" data-link="${msg}"><input class="field" id="${id}" autocomplete="off" aria-label="Link of a Figma file" placeholder="https://www.figma.com/design/…" required><button class="main" data-busy="Reading the comments…">${label}</button></form><p class="msg" id="${msg}" role="status"></p>`;
 
-module.exports = (key, native) => `<!doctype html>
-<html lang="en"${native ? ' class="native"' : ''}><head><meta charset="utf-8"><title>DesignTrace</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(theme.icon(32, { small: true }))}">
-<style>${theme.css}${steps.css}
-  html { scrollbar-gutter: stable; }
-  .skip { position: absolute; left: -9999px; } .skip:focus { left: 12px; top: 12px; z-index: 9; background: var(--yellow); color: var(--ink); padding: 8px 14px; border-radius: 99px; }
-  header { height: 72px; display: grid; grid-template-columns: 1fr minmax(0, 480px) 1fr; align-items: center; gap: 20px; padding: 0 24px; position: sticky; top: 0; background: var(--shell); z-index: 4; }
-  .brand { display: flex; align-items: center; gap: 10px; font: 800 20px/1 var(--display); letter-spacing: -.015em; } .brand small { font: 400 12px/1 var(--mono); letter-spacing: 0; color: var(--soft); }
-  .top { grid-column: 3; display: flex; justify-content: flex-end; align-items: center; gap: 20px; font-size: 14px; } .top a { text-decoration: none; } .top a:hover { text-decoration: underline; }
-  #addForm { grid-column: 2; grid-row: 1; display: flex; align-items: center; background: var(--field); border: 1px solid var(--line); border-radius: 99px; padding: 3px 4px 3px 16px; }
-  #addForm:focus-within { outline: 2px solid var(--pink-text); outline-offset: 1px; } #addForm input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 6px 0; } #addForm button { padding: 6px 16px; }
+const setup = () => `<main class="setup" id="setup" hidden><div class="brand">${theme.icon(44)}DesignTrace</div>
+<h1>Remember why you designed it that way</h1><p class="lead">Keep designing and commenting in Figma as you always do. DesignTrace keeps the conversations and sorts them by itself. Connect once, in two steps.</p>
+<section class="card" id="step1"><h2><span class="n pop1">1</span>Connect Figma</h2><div class="two"><div><ol>
+<li>${out('https://www.figma.com/files', 'Open Figma')} and click your name (top left), then <b>Settings &gt; Security &gt; Generate new token</b>.</li>
+<li>Tick only these two:<br><code>file_comments:read</code> the comments<br><code>file_content:read</code> the names of the frames</li>
+<li>Copy the token and paste it here.</li></ol></div>${picture}</div>${tokenForm('m1', 'Connect')}<p class="hint">It stays on this computer and is only sent to Figma. With these two ticks DesignTrace can read, but not change anything.</p></section>
+<section class="card" id="done1" hidden><h2><span class="n pop1">✓</span>Figma is connected</h2></section>
+<section class="card" id="step2" hidden><h2><span class="n pop2">2</span>Add a Figma file</h2><p class="hint">Copy the link of a Figma Design file from your browser, or in Figma press Share &gt; Copy link.</p>${linkForm('link1', 'm2', 'Add')}</section>
+<p class="hint">Does your team already have a DesignTrace folder? <button id="gear1">Open Settings</button></p></main>`;
 
-  .frame { display: grid; grid-template-columns: 224px minmax(0, 1fr); }
-  nav { padding: 14px 12px 24px 24px; position: sticky; top: 72px; align-self: start; }
-  nav a { display: flex; align-items: center; gap: 12px; min-height: 40px; font-size: 14px; text-decoration: none; color: var(--soft); }
-  nav a:hover { color: var(--text); } nav a .squiggle { visibility: hidden; } nav a[aria-current] { color: var(--text); font-weight: 600; } nav a[aria-current] .squiggle { visibility: visible; }
-  main { background: var(--base); border-radius: 16px 0 0 0; min-height: calc(100vh - 72px); padding: 44px 40px 72px; position: relative; overflow: clip; }
-  .page { max-width: 780px; position: relative; }
+const settings = () => `<dialog id="settings" aria-labelledby="st"><div class="row"><h2 class="grow" id="st" style="margin:0">Settings</h2><button id="closeSettings">Close</button></div>
+<div class="pair"><label class="switch"><input type="checkbox" role="switch" id="power"><span id="powerText"></span></label><button id="syncNow" data-busy="Checking…">Check Figma now</button></div><p class="msg" id="mSync" role="status"></p>
+<h3>Figma files</h3><div class="list" id="files"></div>${linkForm('link2', 'mAdd', 'Add')}<p class="hint">Stop recording keeps what is already saved.</p>
+<h3>You</h3><div class="pair"><label for="me">Your name in Figma</label><select id="me"></select></div><p class="hint">Your own messages then stand on the right.</p>
+<label class="switch"><input type="checkbox" role="switch" id="voting"><span>Vote from DesignTrace</span></label><p class="hint">Puts ✅, ❌ or 🤔 on the comment in Figma, under your name. Your token then also needs <code>file_comments:write</code>.</p>
+<h3>Where it is saved</h3><p class="hint"><code id="path"></code></p><div class="pair"><button id="pickDir" data-busy="Choose it in the window that opened…">Choose another folder</button><button id="ownDir">Back to the private folder</button></div>
+<form class="row" id="dirForm"><input class="field" id="dir" autocomplete="off" aria-label="Path of the folder" placeholder="Or paste the path of a folder" required><button data-busy="Checking…">Use it</button></form><p class="msg" id="mDir" role="status"></p><p class="hint">A folder that your team syncs (OneDrive, Dropbox, a network drive) lets everyone see the same chat and sort it together. Everyone who can open that folder can read the comments.</p>
+<h3>This computer</h3><div class="pair"><label for="every">Check Figma every</label><select id="every">${[5, 10, 15, 30, 60].map((n) => `<option value="${n}">${n} minutes</option>`).join('')}</select></div><div id="loginRow"><label class="switch"><input type="checkbox" role="switch" id="login"><span>Start when I log in</span></label></div>
+<h3>Figma token</h3>${tokenForm('mTok', 'Replace')}<button id="forget">Remove the token from this computer</button>
+<h3>More</h3><div class="pair"><button id="export">Export this file for Excel or Sheets</button><button id="plan2">Sort with your own AI</button><a class="button" href="/guide" target="_blank" rel="noopener">Guide</a><button id="quit">Quit DesignTrace</button></div><p class="hint" id="ver"></p></dialog>
+<dialog id="ask" aria-labelledby="at"><h2 id="at">Vote from here?</h2><p>DesignTrace then puts your emoji on the comment in Figma, under your name, so everyone sees it there too.</p><p class="hint">Your Figma token also needs <code>file_comments:write</code>. You can switch this off again in Settings.</p><div class="row"><button class="main" id="votesOn">Turn on and vote</button><button id="votesOff">Not now</button></div></dialog>`;
 
-  .step { padding: 0; } .step h2 { margin: 0; } .fold { display: flex; width: 100%; align-items: center; gap: 14px; padding: 18px 24px; background: none; border-radius: 16px; font: 700 17px/1.4 var(--display); text-align: left; white-space: normal; } .fold:hover { background: #242424; }
-  .fold[aria-expanded=true] .chev { transform: rotate(180deg); } .fold[aria-disabled=true] { color: var(--soft); cursor: default; } .step.locked .n { background: var(--raised); color: var(--soft); } .step.done .n { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-bg); }
-  .step > .msg { margin: 0; padding: 0 24px 18px 68px; } .step > .msg:empty { display: none; } .body { padding: 2px 24px 22px 68px; } .body ol { padding-left: 20px; margin: 6px 0 12px; font-size: 14px; } .body li { margin: 7px 0; }
-  .body details.more { margin: 14px 0 0; font-size: 14px; } .more summary { cursor: pointer; color: var(--soft); } .more p { margin: 10px 0; }
-  .lock { display: flex; gap: 12px; align-items: center; background: var(--field); border: 1px dashed var(--line); border-radius: 10px; padding: 10px 10px 10px 16px; font-size: 14px; margin: 14px 0 4px; } .paste { border-top: 1px solid var(--faint); padding-top: 16px; margin-top: 16px; } .cancel { margin-left: 8px; }
-  .two { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: start; } .file { font-size: 14px; margin: 0 0 6px; } .file input { padding: 0; } .native .file { display: none; }
+const screen = (demo) => `<div class="app" id="app"${demo ? '' : ' hidden'}>
+<header class="bar">${theme.icon(40)}<div><select id="file" aria-label="Figma file">${demo ? demo.map((f) => `<option value="${f.key}">${C.esc(f.file)}</option>`).join('') : ''}</select>${demo ? '<small>Made-up comments</small>' : '<button id="live"></button>'}</div>${demo ? '' : '<button id="gear">Settings</button>'}<button class="main" id="share">Share</button><div class="seek"><input class="field" id="find" type="search" aria-label="Search design history" placeholder="Search design history"><select id="show" aria-label="Which threads"><option value="all">All</option><option value="open">Open</option><option value="done">Resolved</option></select></div></header>
+<div class="panes"><nav class="tree" aria-label="Functions"><div id="tree"></div><p class="hint"><span class="mouse">Sorted by itself, from the names in Figma. Drag a thread or a function to correct it; double-click to rename.</span><span class="touch">Sorted by itself, from the names in Figma. To correct it, press Select in a list.</span></p></nav>
+<section class="talks" aria-labelledby="title"><header><button class="back" id="toTree" aria-label="Back to functions">‹</button><div class="head"><div class="crumbs" id="up"></div><h2 id="title"></h2></div><button id="chat" class="back">Read all</button><button id="plan">Sort with AI</button><button id="pick">Select</button></header><div class="chips" id="scopes" role="group" aria-label="Where to search"><button data-scope="thread">This thread <span></span></button><button data-scope="file">This file <span></span></button><button data-scope="all">All files <span></span></button></div><div id="talks"></div><div class="movebar" id="movebar"><button class="main" id="moveall"></button></div></section>
+<main class="room" id="room"><div class="top"><button class="back" id="toList" aria-label="Back to threads">‹</button><div class="head"><nav class="crumbs" id="trail" aria-label="Functions above"></nav><h1 id="frame"></h1></div><span id="status"></span><div id="jumps"></div><button id="move">Move</button><a class="button" id="reply" target="_blank" rel="noopener noreferrer">Reply in Figma ↗</a></div><div class="flow" id="flow" tabindex="0" aria-label="Chat"></div>
+<form class="verbar" id="verbar"><input class="field" id="vname" aria-label="Name of this version" autocomplete="off"><button type="button" id="gone">Remove</button><button class="main">Done</button></form></main></div></div>
+<dialog id="dlg" aria-labelledby="dt"><h2 id="dt">Share history</h2><label><input type="radio" name="what" value="thread"><span id="s1"></span></label><label><input type="radio" name="what" value="fn"><span id="s2"></span></label><label><input type="radio" name="what" value="all">Everything in this Figma file</label><label><input type="checkbox" id="hide">Hide the names of people and the links to Figma</label><p class="hint" id="holds"></p><p class="hint">Email it or put it in a shared folder. It opens in any browser. Anyone who has the file can read it, and it does not update.</p><div class="row"><button class="main" id="make">Save the file</button><button id="look">Look at it first</button><button id="no">Cancel</button></div></dialog>
+<dialog id="place" aria-labelledby="wt"><h2 id="wt"></h2><div id="where"></div><div class="row"><button id="away">Cancel</button></div></dialog>
+<dialog id="ideas" aria-labelledby="it"><h2 id="it">Sort with your own AI</h2><p class="hint">Threads are already sorted by the names of pages and artboards in Figma. If those names say too little, ask the AI your company allows, such as Copilot, ChatGPT or Claude. DesignTrace sends nothing: you copy the question there and paste the answer here. It holds the comments, without the names of the people who wrote them. What you sorted by hand stays.</p>
+<div id="ai"><div class="pair"><button id="copyAsk">1. Copy the question</button><span class="hint" id="copied" role="status"></span></div><textarea class="field" id="reply2" aria-label="Answer of the AI" placeholder="2. Paste the answer here"></textarea></div><p class="hint" id="ideaText" role="status"></p><div id="ideaList"></div>
+<div class="row"><button class="main" id="useIdeas">Apply</button><button id="noIdeas">Cancel</button></div></dialog>
+<div id="menu" popover role="group"><p></p><button data-do="sub">New function inside</button><button data-do="ren">Rename</button><button data-do="into">Move</button><button data-do="del">Remove</button></div>
+<div id="dim" hidden></div><div id="vote" role="group" aria-label="Vote on this message" hidden></div>
+<div id="toast" role="status" hidden><span></span><button id="undo">Undo</button></div>
+${demo ? '' : setup() + settings()}`;
 
-  .actions { display: flex; gap: 8px; align-items: center; } .actions > button, .actions > a { padding: 7px 15px; }
-  .menu { position: relative; } .menu summary { list-style: none; cursor: pointer; border-radius: 99px; padding: 7px 13px; background: var(--raised); font-weight: 600; font-size: 14px; line-height: 20px; } .menu summary::-webkit-details-marker { display: none; } .menu summary:hover { background: var(--hover); }
-  .menu div { position: absolute; right: 0; top: 42px; z-index: 3; width: 290px; padding: 4px; border: 1px solid #444; border-radius: 10px; background: #2c2c2c; box-shadow: 0 10px 28px #0008; } .menu button { display: block; width: 100%; text-align: left; white-space: normal; background: none; border-radius: 8px; padding: 8px 12px; } .menu button:hover { background: #3d3d3d; } .menu small { font-weight: 400; }
-  #list { overflow: visible; } #m5, #m6 { margin: 0 0 16px; }
-  #down { background: var(--bad-bg); color: var(--bad); border-radius: 12px; padding: 12px 18px; margin: 0 0 20px; }
+const code = (name) => fs.readFileSync(path.join(__dirname, name), 'utf8').replace(/\r\n/g, '\n');
+const share = { css: theme.css + theme.shareCss, icon: theme.icon(44) };
+const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+const html = (title, note, demo, dt, nonce) => `<!doctype html>
+${note}<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
+<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(theme.icon(32, { small: true }))}"><style>${css}</style></head><body data-view="tree">${screen(demo)}
+${[code('chat.js'), code('suggest.js'), 'const DT = ' + json(dt) + ';', code('screen.js')].map((s) => `<script${nonce ? ` nonce="${nonce}"` : ''}>${s}</script>`).join('\n')}</body></html>
+`;
 
-  @media (max-width: 1080px) { .party { opacity: .45; } }
-  @media (max-width: 820px) {
-    header { grid-template-columns: 1fr auto; height: auto; padding: 14px 20px; gap: 12px; } .top { grid-column: 2; } #addForm { grid-column: 1 / -1; grid-row: 2; }
-    .frame { display: block; } nav { position: static; padding: 0 20px 8px; overflow-x: auto; } nav > div { display: flex; gap: 18px; } nav a { white-space: nowrap; }
-    main { border-radius: 16px 16px 0 0; padding: 28px 20px 60px; } h1 { font-size: 34px; } .list > .row { flex-wrap: wrap; } .list .grow { flex-basis: 60%; } .body { padding-left: 24px; } .step > .msg { padding-left: 24px; } .two { grid-template-columns: minmax(0, 1fr); } .party { display: none; }
-  }
-</style></head><body>
-<a class="skip" href="#main">Skip to content</a>
-<header>
-  <div class="brand">${theme.icon(42)}<span>DesignTrace</span> <small id="ver"></small></div>
-  <form id="addForm" hidden onsubmit="event.preventDefault(); addFile($('addBtn'), 'link1', 'm5')">
-    <input id="link1" aria-label="Figma file link" placeholder="Paste a Figma file link to record it" autocomplete="off"><button class="main" id="addBtn">Add file</button></form>
-  <div class="top"><a href="/guide" target="_blank" rel="noopener">Guide</a><a href="https://github.com/rdmdandy/DesignTrace#how-you-use-it" target="_blank" rel="noopener">Help</a>
-    <button id="quitBtn" onclick="quitApp(this)" title="Stops DesignTrace completely. Open it again to turn it back on.">Quit</button></div>
-</header>
-
-<div class="frame">
-<nav aria-label="Main"><div id="nav">
-  <a href="#files" id="nFiles">${theme.squiggle}Figma files</a>
-  <a href="#settings" id="nSettings">${theme.squiggle}Settings</a>
-  <a href="#setup" id="nSetup">${theme.squiggle}Set-up steps</a>
-</div></nav>
-
-<main id="main" tabindex="-1">${theme.party()}<div class="page">
-<p id="down" role="alert" hidden>DesignTrace is not answering. It may have been closed: open it again, and use the new page it opens.</p>
-
-<div id="viewSetup" hidden>
-<h1>Set up</h1>
-<p class="lead" id="setupLead">Four steps, once. After that your Figma comments are recorded by themselves.</p>
-${step(1, 'Connect Google: your own client', `
-    <p class="hint">Google needs to know which app is asking. You create your own, so no outside company sits in between. About 10 minutes, once.</p>
-    <div class="walk ext" id="walk">
-      <fieldset class="who"><legend>Who will run DesignTrace?</legend>
-        <label><input type="radio" name="who" value="ext" checked onchange="who(this.value)">Me, or people with different email addresses</label>
-        <label><input type="radio" name="who" value="int" onchange="who(this.value)">Only people in my company's Google Workspace</label></fieldset>
-      ${steps.googleSteps}
-      <details class="more ext"><summary>Later: stop signing in again every 7 days</summary>${steps.PUBLISH}</details>
-    </div>
-    <div class="paste"><h3 style="font: 600 14.5px/1.4 inherit; margin: 0 0 6px">Give the JSON file to DesignTrace</h3>
-    ${locked(1, 'Your Google client', `
-      <p class="file"><label>Choose the file: <input type="file" id="clientFile" accept=".json,application/json" onchange="readClient(this)"></label></p>
-      <textarea class="field" id="client" aria-label="Google client JSON" spellcheck="false" placeholder='Or open it in a text editor and paste all of it: {"installed":{"client_id":"…"}}'></textarea>
-      <button class="main" id="saveClientBtn" onclick="saveClient(this)">Save</button>`)}</div>`)}
-${step(2, 'Connect Google: allow access to Sheets', `
-    <p class="hint">Google opens in your browser. You allow DesignTrace to see and edit <b>only the sheets and the folder it creates itself</b>. If Google says "hasn't verified this app", choose Continue or Advanced: the app is your own.</p>
-    <a class="button main" id="signIn" target="_blank" rel="noopener" href="/google-start?k=${key}">Sign in with Google</a>
-    <details class="more"><summary>Google says "Access blocked"?</summary>
-      <p>Open <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a> in the same project. <b>"Only within its organisation":</b> press Make external. <b>"Has not completed verification" or "access_denied":</b> add your address under Test users. Then sign in again. The JSON stays the same.</p></details>`)}
-${step(3, 'Connect Figma', `
-    <div class="two"><div><ol>
-      <li><a href="https://www.figma.com/files" target="_blank" rel="noopener">Open Figma</a> and click your name (top left), then <b>Settings &gt; Security &gt; Personal access tokens &gt; Generate new token</b>.</li>
-      <li>Tick <b>only these three</b> and leave the rest empty:<br><code>file_comments:read</code> the comments<br><code>file_versions:read</code> version names (optional)<br><code>file_content:read</code> frame names (optional)</li>
-      <li>Choose how long it lasts. When it ends, DesignTrace tells you and you make a new one here.</li>
-      <li>Copy the token and paste it below. DesignTrace never changes your Figma file.</li>
-    </ol></div>${steps.figmaPicture}</div>
-    ${locked(3, 'Your Figma token', `
-      <input class="field" id="token" type="password" autocomplete="off" aria-label="Figma token" placeholder="figd_…">
-      <button class="main" onclick="saveToken(this)">Check and save</button>`)}`)}
-${step(4, 'Your first Figma file', `
-    <p class="hint">Paste the link of a Figma Design file. A Google Sheet is created for it and filled with its comments.</p>
-    <input class="field" id="link0" aria-label="Figma file link" placeholder="https://www.figma.com/design/…" autocomplete="off">
-    <button class="main" onclick="addFile(this, 'link0', 'm4')">Create the sheet</button>`)}
-<p class="hint">What you fill in here stays on this computer. It is only sent to Google and Figma.</p>
-</div>
-
-<div id="viewFiles" hidden>
-<h1>Figma files</h1>
-<p class="lead">Every comment, reply and resolve, in the file's own Google Sheet.</p>
-<div class="card row">
-  <label class="switch grow"><input type="checkbox" role="switch" id="power" onchange="power(this)"><span><span class="big" id="powerText"></span><br><span class="hint" id="live"></span></span></label>
-  <button id="syncBtn" onclick="syncNow(this)">Sync now</button>
-</div>
-<p class="msg" id="m5" role="status"></p>
-<div class="card list" id="list"></div>
-<p class="hint"><b>New to the sheet?</b> Its first tab, "Start here", shows what each tab is for and how to sort comments by function. An older sheet gets it with ⋯ &gt; Refresh the look.</p>
-<p class="hint">To record another file, paste its link at the top. Off pauses recording; <b>Quit</b> stops DesignTrace completely. When you turn it on again it catches up on everything Figma still has.</p>
-</div>
-
-<div id="viewSettings" hidden>
-<h1>Settings</h1>
-<p class="lead">Your notes, functions and versions live in the Google Sheet.</p>
-<p class="msg" id="m6" role="status"></p>
-<div class="card list">
-  <div class="row"><div class="grow"><span class="name">Google Drive folder</span><small id="folderText"></small></div>
-    <div class="actions"><button id="folderMove" hidden onclick="folder(this, 'move')"></button><a class="button" id="folderOpen" hidden target="_blank" rel="noopener">Open folder</a><button id="folderNew" hidden onclick="folder(this, 'create')">Create folder</button>
-      <details class="menu" id="folderMenu" hidden><summary aria-label="More about the folder">⋯</summary><div><button onclick="folder(this, 'forget')">Stop using this folder<br><small>New sheets go to My Drive again. The folder and its sheets stay as they are.</small></button></div></details></div></div>
-  <div class="row"><label class="grow" for="interval"><span class="name">Check Figma</span><small id="checked"></small></label>
-    <select id="interval" onchange="setting({ interval: this.value })"><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></div>
-  <div class="row"><label class="grow" for="bucket"><span class="name">Group comments by</span><small>Week and hours add a "Bucket" column to the Inbox tab</small></label>
-    <select id="bucket" onchange="setting({ bucket: this.value })"><option value="day">Day</option><option value="week">Week</option><option value="hour">Hour</option><option value="4h">4 hours</option></select></div>
-  <div class="row" id="loginRow" hidden><label class="grow" for="login"><span class="name">Start when I log in</span><small>Off unless you turn it on</small></label>
-    <span class="switch"><input type="checkbox" role="switch" id="login" onchange="setting({ startAtLogin: this.checked })"></span></div>
-</div>
-<h2>Connections</h2>
-<div class="card list">
-  <div class="row"><div class="grow"><span class="name">Google</span><small>Only the sheets and the folder DesignTrace created</small></div><span class="pill ok">Connected</span>
-    <button onclick="go(2)">Sign in again</button></div>
-  <div class="row"><div class="grow"><span class="name">Figma</span><small>Read only: comments, versions and frame names</small></div><span class="pill ok">Connected</span>
-    <button onclick="go(3, true)">Change token</button></div>
-</div>
-<h2>Who needs what</h2>
-<div class="card list">
-  <div class="row"><div class="grow"><span class="name">To read the record</span><small>Nothing to install. Share the folder or the sheet with them in Google.</small></div></div>
-  <div class="row"><div class="grow"><span class="name">To run DesignTrace too</span><small>They install it and use the same Google client file. While that client is in Testing, <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">add their address as a test user</a>. One person per Figma file is enough: two make two separate sheets.</small></div></div>
-</div>
-</div>
-
-<div id="gone" hidden><h1>DesignTrace has quit</h1><p class="lead">Nothing is running now. Open DesignTrace again to turn it back on. You can close this page.</p></div>
-</div></main></div>
-
-<script>
-const K = ${JSON.stringify(key)};
-const $ = (id) => document.getElementById(id);
-const DONE = { 1: 'Saved on this computer.', 2: 'Connected to Google.', 3: 'Connected to Figma.', 4: 'Your file is being recorded.' };
-let adding = false, gone = false, home = false, shown = '', done = {}, open = {}, unlocked = {}, sure = false;
-async function api(path, body) {
-  const res = await fetch(path + '?k=' + K, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
-  return res.json();
-}
-function say(id, text, bad, link) {
-  const m = $(id);
-  if (m.dataset.said === (text || '') + (link || '')) return;
-  m.dataset.said = (text || '') + (link || ''); m.textContent = text || ''; m.className = 'msg ' + (bad ? 'bad' : 'ok');
-  if (link && link.startsWith('https://console.cloud.google.com/')) { const a = el('a', '', 'Open the page'); a.href = link; a.target = '_blank'; a.rel = 'noopener'; m.append(' ', a); }
-}
-async function busy(btn, fn) {
-  btn.disabled = true;
-  try { await fn(); $('down').hidden = true; } catch (e) { $('down').hidden = gone; }
-  adding = false; btn.disabled = false;
-}
-function el(tag, cls, text) { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; }
-const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window: only the ticks are forgotten */ } } };
-
-/* ---- set-up steps: every step can be opened again; what was filled in is locked until asked ---- */
-const can = (n) => n === 1 || n === 3 || (n === 2 ? done[1] : done[1] && done[2] && done[3]);
-function drawSteps() {
-  const next = [1, 2, 3, 4].find((n) => !done[n] && can(n));
-  for (const n of [1, 2, 3, 4]) {
-    const s = $('s' + n), isOpen = can(n) && (open[n] == null ? n === next : open[n]);
-    s.classList.toggle('done', !!done[n]); s.classList.toggle('locked', !can(n));
-    s.querySelector('.n').textContent = done[n] ? '✓' : n;
-    $('t' + n).setAttribute('aria-expanded', isOpen); $('t' + n).setAttribute('aria-disabled', !can(n)); $('b' + n).hidden = !isOpen;
-    if (n === 1 || n === 3) { const shut = done[n] && !unlocked[n]; $('lock' + n).hidden = !shut; $('in' + n).hidden = !!shut; $('cancel' + n).hidden = !(done[n] && unlocked[n]); }
-    if (done[n] && !$('m' + n).classList.contains('bad')) say('m' + n, DONE[n]);
-    if (!done[n] && $('m' + n).textContent === DONE[n]) say('m' + n, '');
-  }
-  $('signIn').textContent = done[2] ? 'Sign in again' : 'Sign in with Google';
-}
-function fold(n) { if (!can(n)) return; open[n] = $('t' + n).getAttribute('aria-expanded') !== 'true'; drawSteps(); }
-function unlock(n, yes) { unlocked[n] = yes; sure = false; $('saveClientBtn').textContent = 'Save'; say('m' + n, done[n] ? DONE[n] : ''); $(n === 1 ? 'client' : 'token').value = ''; $('clientFile').value = ''; drawSteps(); if (yes) $(n === 1 ? 'client' : 'token').focus(); else $('t' + n).focus(); }
-function go(n, edit) { open = { 1: false, 2: false, 3: false, 4: false, [n]: true }; if (edit) unlocked[n] = true; location.hash = '#setup'; drawSteps(); setTimeout(() => $('t' + n).focus(), 50); }
-function settle(n) { open[n] = null; unlocked[n] = false; }
-function who(v) { $('walk').className = 'walk ' + v; store.set('who', v); document.querySelector('[name=who][value=' + v + ']').checked = true; }
-const subs = () => [...document.querySelectorAll('.sub')];
-function drawSubs() { const did = (store.get('subs') || '').split(','); subs().forEach((d) => d.classList.toggle('did', did.includes(d.dataset.sub))); }
-function nextSub(btn) {
-  const d = btn.closest('.sub'), did = new Set((store.get('subs') || '').split(',').filter(Boolean));
-  did.add(d.dataset.sub); store.set('subs', [...did].join(',')); drawSubs(); d.classList.add('did'); d.open = false;
-  const rest = subs().filter((x) => x.offsetParent), after = rest[rest.indexOf(d) + 1];
-  if (after) { after.open = true; after.querySelector('summary').focus(); } else if (!$('in1').hidden) $('client').focus();
-}
-document.addEventListener('click', async (e) => {
-  const c = e.target.closest('.copy');
-  if (c) {
-    try { await navigator.clipboard.writeText(c.dataset.copy); c.textContent = 'Copied'; }
-    catch (err) { getSelection().selectAllChildren(c.previousElementSibling); c.textContent = document.execCommand('copy') ? 'Copied' : 'Selected'; }
-    setTimeout(() => { c.textContent = 'Copy'; }, 1500);
-  }
-  document.querySelectorAll('.menu[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; });
-});
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.menu[open]').forEach((m) => { m.open = false; m.querySelector('summary').focus(); }); });
-
-/* ---- the list of files ---- */
-function min(ms) { return Math.max(1, Math.round(ms / 60000)) + ' min'; }
-function ago(iso) {
-  if (!iso) return 'Not checked yet';
-  const t = Date.now() - new Date(iso);
-  return t < 45000 ? 'Checked just now' : t < 3600000 ? 'Checked ' + min(t) + ' ago' : 'Checked ' + new Date(iso).toLocaleString();
-}
-function next(st) { if (st.syncing) return 'Checking now…'; if (!st.nextAt) return ''; const t = new Date(st.nextAt) - Date.now(); return t < 30000 ? 'next check in a moment' : 'next check in ' + min(t); }
-function about(f) {
-  return f.problem ? f.problem + (f.okAt ? ' ' + ago(f.okAt).replace('Checked', 'Last worked') + '.' : '')
-    : [f.threads != null ? f.threads + ' threads, ' + f.open + ' open' : '', ago(f.at), f.summary && f.summary !== 'No changes' ? 'last: ' + f.summary : ''].filter(Boolean).join(' · ');
-}
-function menuItem(title, text, run) { const b = el('button', '', title); b.append(document.createElement('br'), el('small', '', text)); b.onclick = () => { b.closest('.menu').open = false; busy(b, run); }; return b; }
-function fileRow(f, off) {
-  const row = el('div', 'row'), what = el('div', 'grow'), actions = el('div', 'actions');
-  what.append(el('span', 'name', f.name), el('small', '', about(f)));
-  const sheet = el('a', 'button main', 'Open sheet'); sheet.href = f.sheetUrl;
-  const figma = el('a', 'button', 'Figma'); figma.href = f.figmaUrl;
-  [sheet, figma].forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('aria-label', a.textContent + ': ' + f.name); });
-  const menu = el('details', 'menu'), sum = el('summary', '', '⋯'), box = el('div', ''); sum.setAttribute('aria-label', 'More: ' + f.name);
-  box.append(
-    menuItem('Refresh the look', 'Today\\'s widths, colours and hidden columns for this sheet. Replaces your own formatting of those. Never your text.', async () => {
-      say('m5', 'Refreshing the look…'); const r = await api('/api/look', { key: f.key }); say('m5', r.error || 'Done. "' + f.name + '" has the new look and a "Start here" tab.', !!r.error, r.link); }),
-    menuItem('Stop recording', 'Takes this file off the list. Its sheet is kept.', async () => { await api('/api/remove', { key: f.key }); say('m5', 'Stopped recording "' + f.name + '". Its sheet is kept.'); await refresh(); }));
-  menu.append(sum, box); actions.append(sheet, figma, menu);
-  row.append(what, el('span', 'pill ' + (f.problem ? 'bad' : off ? '' : 'ok'), f.problem ? 'Needs attention' : off ? 'Off' : 'Recording'), actions);
-  return row;
-}
-function view() {
-  const at = !home || location.hash === '#setup' || /^#s\\d$/.test(location.hash) ? 'Setup' : location.hash === '#settings' ? 'Settings' : 'Files';
-  ['Setup', 'Settings', 'Files'].forEach((v) => { $('view' + v).hidden = v !== at; if (v === at) $('n' + v).setAttribute('aria-current', 'page'); else $('n' + v).removeAttribute('aria-current'); });
-  $('nFiles').hidden = $('nSettings').hidden = $('addForm').hidden = !home;
-  $('setupLead').textContent = home ? 'All done. Open any step to find its links again, or to replace what you filled in.' : 'Four steps, once. After that your Figma comments are recorded by themselves.';
-}
-async function refresh() {
-  const st = await api('/api/state');
-  if (gone) return;
-  $('down').hidden = true;
-  $('ver').textContent = 'v' + st.version;
-  const was = JSON.stringify(done);
-  done = { 1: st.client, 2: st.google, 3: st.figma, 4: st.files.length > 0 };
-  home = done[1] && done[2] && done[3] && done[4];
-  if (was !== JSON.stringify(done)) [1, 2, 3, 4].forEach((n) => { if (done[n] && !JSON.parse(was)[n]) { open[n] = null; if (n === 2) say('m2', DONE[2]); } });
-  if (st.error) say(st.errorStep || 'm2', st.error, true);
-  drawSteps(); view();
-  if (!home) return;
-  const bad = st.files.filter((f) => f.problem).length, off = st.paused, count = st.files.length;
-  if (!$('power').disabled) $('power').checked = !off;
-  $('powerText').textContent = off ? 'DesignTrace is off' : 'DesignTrace is on';
-  $('syncBtn').hidden = off;
-  $('live').textContent = off ? 'Nothing is read from Figma or written to your sheets until you turn it on.'
-    : (bad ? bad + ' file' + (bad > 1 ? 's need' : ' needs') + ' attention' : 'Recording ' + count + ' Figma file' + (count > 1 ? 's' : '')) + (next(st) ? ', ' + next(st).toLowerCase() : '') + '.';
-  const last = st.files.map((f) => f.at).filter(Boolean).sort().pop();
-  $('checked').textContent = off ? 'DesignTrace is off' : [ago(last), next(st)].filter(Boolean).join(', ') + '.';
-  /* redraw only when something changed and no menu is open, so nobody loses their place */
-  const now = JSON.stringify([off, st.files.map((f) => [f.key, f.name, f.sheetUrl, f.figmaUrl, f.problem, about(f)])]);
-  if (now !== shown && !$('list').querySelector('.menu[open]') && !$('list').contains(document.activeElement)) { shown = now; $('list').replaceChildren(...st.files.map((f) => fileRow(f, off))); }
-  else if (now !== shown) st.files.forEach((f, i) => { const s = $('list').querySelectorAll('.row .grow > small')[i]; if (s) s.textContent = about(f); });
-  $('folderText').textContent = st.folder ? '"' + st.folder.name + '". New sheets go in here. Share the folder once and your team can read them all.' : 'New sheets go to My Drive. Create one folder for them, and share it once with your team.';
-  $('folderNew').hidden = !!st.folder; $('folderOpen').hidden = $('folderMenu').hidden = !st.folder; if (st.folder) $('folderOpen').href = st.folder.url;
-  $('folderMove').hidden = !st.toMove; $('folderMove').textContent = 'Move ' + st.toMove + ' sheet' + (st.toMove > 1 ? 's' : '') + ' here';
-  if (document.activeElement !== $('interval')) $('interval').value = st.interval;
-  if (document.activeElement !== $('bucket')) $('bucket').value = st.bucket;
-  $('loginRow').hidden = st.startAtLogin == null; $('login').checked = !!st.startAtLogin;
-}
-const readClient = async (input) => { if (input.files[0]) { $('client').value = await input.files[0].text(); saveClient($('saveClientBtn')); } };
-const saveClient = (b) => busy(b, async () => {
-  const r = await api('/api/client', { json: $('client').value, sure });
-  if (done[1] && !unlocked[1]) return refresh();      /* cancelled while waiting for the answer */
-  if (r.confirm) { sure = true; b.textContent = 'Replace anyway'; return say('m1', r.confirm, true); }
-  sure = false; b.textContent = 'Save'; if (r.error) return say('m1', r.error, true);
-  $('client').value = ''; $('clientFile').value = ''; settle(1); say('m1', DONE[1]); await refresh();
-});
-const saveToken = (b) => busy(b, async () => { const r = await api('/api/token', { token: $('token').value }); $('token').value = ''; if (r.error) return say('m3', r.error, true); settle(3); say('m3', DONE[3]); await refresh(); });
-const addFile = (b, input, msg) => busy(b, async () => {
-  if (home && location.hash === '#settings') location.hash = '#files';
-  adding = true; say(msg, 'Creating the sheet and reading the comments…');
-  const r = await api('/api/add', { link: $(input).value });
-  adding = false;
-  if (r.error) return say(msg, r.error, true);
-  $(input).value = ''; say(msg, ''); location.hash = '#files'; await refresh(); say('m5', 'Added "' + r.name + '": ' + r.summary + '.' + (r.notice ? ' ' + r.notice : ''), !!r.notice);
-});
-const syncNow = (b) => busy(b, async () => { say('m5', 'Checking…'); const r = await api('/api/sync', {}); await refresh(); say('m5', r.error || 'Checked.', !!r.error); });
-const folder = (b, what) => busy(b, async () => {
-  $('folderMenu').open = false; say('m6', what === 'forget' ? '' : 'Asking Google Drive…');
-  const r = await api('/api/folder', { what }); await refresh();
-  say('m6', r.error || { create: 'Folder made. Open it to share it with your team.', move: 'Moved. The links to the sheets stay the same.', forget: 'New sheets go to My Drive again.' }[what], !!r.error, r.link);
-});
-async function setting(change) { try { const r = await api('/api/settings', change); say('m6', r.error || 'Saved.', !!r.error); await refresh(); } catch (e) { $('down').hidden = gone; } }
-const power = (b) => busy(b, async () => { await api('/api/settings', { paused: !b.checked }); say('m5', ''); await refresh(); });
-const quitApp = (b) => busy(b, async () => {
-  await api('/api/quit', {});
-  gone = true;
-  ['viewFiles', 'viewSettings', 'viewSetup', 'nav', 'addForm', 'quitBtn'].forEach((id) => { $(id).hidden = true; }); $('gone').hidden = false;
-});
-addEventListener('hashchange', () => { if (!gone) { view(); if (location.hash !== '#main') scrollTo(0, 0); } });
-who(store.get('who') === 'int' ? 'int' : 'ext'); drawSubs();
-{ const first = subs().find((d) => d.offsetParent !== undefined && !d.classList.contains('did') && !d.classList.contains($('walk').classList.contains('ext') ? 'int' : 'ext')); if (first) first.open = true; }
-refresh().catch(() => { $('down').hidden = gone; });
-setInterval(() => { if (!adding && !gone) refresh().catch(() => { $('down').hidden = gone; }); }, 4000);
-</script></body></html>`;
+module.exports = {
+  share,
+  app: (o) => html('DesignTrace', '', null, { key: o.key, native: !!o.native }, o.nonce),
+  demo: (files) => html('DesignTrace chat prototype', '<!-- Generated by scripts/chat-prototype.js. A prototype with made-up comments: nothing is saved. -->\n', files, { files, ...share })
+};

@@ -1,4 +1,4 @@
-DesignTrace records Figma comment threads into Google Sheets. A small app with an icon near the clock: open it, turn it off and on, start at login, quit. Preview release.
+**Remember why you designed it that way.** DesignTrace keeps your Figma conversations, sorts them by itself, and lets you find and share the reason behind a design. Open source, local-first, no account, no AI needed. First beta.
 
 **Which file?**
 
@@ -12,12 +12,10 @@ macOS 12 or later. Node.js is inside every download; nothing else to install.
 
 **First open on a Mac.** The app is not signed with a paid Apple developer account, so macOS asks you to confirm once: right-click DesignTrace in Applications and choose **Open** (macOS 12 to 14), or open it once and then choose **System Settings > Privacy & Security > Open Anyway** (macOS 15 and later).
 
-**Then** follow the four steps on the screen. Step 1, your own Google client, takes about 10 minutes; the screen shows a picture and a link for each small step.
+**Then** two steps on the screen: a Figma token with two read permissions, and the link of a Figma file.
 
-**Coming from an older version?** Quit it, open this one, and your files are still there. Press **⋯ > Refresh the look** next to a file to give its sheet the new look and the "Start here" tab. Your text is not changed.
+**Coming from 0.4 or older?** Quit it, open this one. Your files and your Figma token are kept. Google is no longer used: your sheets stay as they are, and are not updated any more.
 
-**New to it?** Open `DesignTrace guide.html` in the download: 10 pages, who it is for and how it works.
+Full instructions: `README.md`. What changed: `CHANGELOG.md`.
 
-Full instructions: `README.md`, `packaging/mac/README.md`, `packaging/windows/README.md`. What changed: `CHANGELOG.md`.
-
-These builds were made and started on real Mac and Windows machines by GitHub Actions. It has not yet been used with real Figma and Google accounts by many people, so please open an issue if something behaves differently for you.
+These builds were made and started on real Mac and Windows machines by GitHub Actions. Few people have used it with their own Figma files yet, so please open an issue if something behaves differently for you.

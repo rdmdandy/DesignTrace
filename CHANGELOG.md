@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.0 - first beta
+
+DesignTrace is a different app now. **Remember why you designed it that way.**
+
+- **Conversations instead of a spreadsheet.** Every Figma thread is shown as a
+  conversation, with replies, votes, state, versions and a link to its place in Figma.
+- **It sorts itself.** Threads go under a function by the names of the page,
+  section and artboard in Figma. You can correct it, but you do not have to.
+- **Search design history:** words, people, versions, dates, functions and earlier
+  texts, in one thread, one file or all files.
+- **Share history** as one HTML file without scripts. Look at it first, and hide
+  names if you want.
+- **Set-up in two steps** instead of four: a Figma token and a link.
+- **Google is gone.** No Google client, no sign-in, no sheets. The record is a
+  folder on your computer, or a synced folder your team shares. Export makes a
+  table for Excel or Sheets. Existing sheets stay as they are and are no longer updated.
+- **Optional:** vote from DesignTrace, and sort with the AI your company allows by
+  copy and paste. Both do nothing until you use them.
+- Removed: the script for inside a sheet, the files-only command and the demo command.
+  They are in the history of this repository, up to 0.4.0.
+
 ## 0.4.0 - 2026-12-31
 
 - **New icon and look.** "Stacked D": a comment bubble with its earlier versions

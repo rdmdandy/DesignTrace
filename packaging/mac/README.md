@@ -19,14 +19,12 @@ else to install.
      **System Settings > Privacy & Security**, scroll down and choose
      **Open Anyway**.
    - Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/DesignTrace.app`
-4. Follow the four steps on the screen. Step 1 (your own Google client) is the
-   slow one: [docs/GOOGLE-SETUP.md](../../docs/GOOGLE-SETUP.md).
+4. Follow the two steps on the screen: a Figma token, and the link of a Figma file.
 
 ## Using it
 
 - A small D appears in the menu bar. Its menu opens the DesignTrace
-  window, opens the Google Sheet of any connected Figma file, syncs now, and
-  quits.
+  window, checks Figma now, turns recording off and on, and quits.
 - **While the app is open it records.** Closing the window keeps it working in
   the background.
 - **Turn off** (on the screen or in the menu) pauses recording and keeps the
@@ -42,17 +40,16 @@ else to install.
 
 1. Untick **Start at login**, then quit DesignTrace.
 2. Drag DesignTrace from Applications to the Bin.
-3. To remove your saved sign-ins and settings too, delete the folder
-   `~/.designtrace`. Your Google Sheets are not touched.
+3. The conversations it kept, your settings and your Figma token are in the
+   folder `~/.designtrace`. Delete it only if you want them gone.
 
 ## If something is wrong
 
 - The log is `~/Library/Logs/DesignTrace.log` (file names and counts only).
 - "It may already be running": look for the icon in the menu bar, or stop the
   copy running in Terminal.
-- "Your Google sign-in has expired": choose **sign in again** under Settings.
-  If it happens every week, your Google client is still in "Testing"; see
-  docs/GOOGLE-SETUP.md.
+- "Figma refused the token": tokens expire. Make a new one in Figma and paste it
+  under Settings > Figma token.
 
 ## Build it yourself
 

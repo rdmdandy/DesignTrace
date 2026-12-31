@@ -1,7 +1,7 @@
 {
   "name": "designtrace",
-  "version": "0.4.0",
-  "description": "Remember why a design changed: records Figma comment threads into a spreadsheet timeline. No AI, no dependencies.",
+  "version": "0.5.0",
+  "description": "Remember why you designed it that way: Figma conversations, kept and sorted on your own computer.",
   "license": "MIT",
   "private": true,
   "repository": "github:rdmdandy/DesignTrace",
@@ -9,8 +9,6 @@
   "scripts": {
     "start": "node cli/designtrace.js",
     "test": "node --test",
-    "demo": "node cli/demo.js",
-    "build": "node scripts/build.js",
-    "sync": "node cli/sync.js"
+    "build": "node scripts/build.js"
   }
 }

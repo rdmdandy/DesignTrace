@@ -1,24 +1,26 @@
 DesignTrace for Windows
 =======================
+Remember why you designed it that way.
 
 1. Unzip the whole folder first (right-click the zip > Extract All).
 2. Double-click DesignTrace.exe. Windows may say "Windows protected your PC,
    unknown publisher", because the app is not signed with a paid certificate:
    choose More info > Run anyway. If your antivirus names a virus, do not
    override it; tell us at the address below.
-3. A small pink D appears near the clock (click the small arrow there if
-   you do not see it; you can drag the icon out next to the clock). Your browser opens
-   the DesignTrace screen: follow the four steps, once.
+3. A small pink D appears near the clock (click the small arrow there if you do
+   not see it). Your browser opens DesignTrace: connect Figma and add the link
+   of a Figma file. That is all.
 
-"DesignTrace guide.html" in this folder is a 10-page visual guide.
+"DesignTrace guide.html" in this folder is a short visual guide.
 
 After that:
-- Click the icon to open DesignTrace (settings, your Figma files, their Google Sheets).
-- Right-click the icon for the menu: open a sheet, Turn off / Turn on, Sync now,
+- Click the icon to open DesignTrace: your conversations, search, sharing, settings.
+- Right-click the icon for the menu: Turn off / Turn on, Check Figma now,
   Start when I log in, Quit.
-- Quit stops everything. Nothing keeps running in the background and nothing is installed.
+- Quit stops everything. Nothing keeps running and nothing is installed.
   To remove DesignTrace, untick "Start when I log in", quit, and delete this folder.
-  Your sign-ins are in the folder .designtrace in your user folder; delete it too if you like.
+  The conversations it kept and your Figma token are in the folder .designtrace in
+  your user folder; delete it too only if you want them gone.
 
 Node.js is included (node.exe, see node-LICENSE.txt). Nothing else is needed.
 More: https://github.com/rdmdandy/DesignTrace

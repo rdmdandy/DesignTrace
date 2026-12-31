@@ -1,70 +1,103 @@
 /**
  * The DesignTrace mini app engine: a small web server on this computer that
- * serves the app screen, runs the set-up steps and keeps syncing in the
- * background. The Mac app (packaging/mac) and `node cli/designtrace.js` both
- * start this.
+ * serves the app screen, saves how people sort the threads, and keeps reading
+ * Figma in the background. The Mac app, DesignTrace.exe and
+ * `node cli/designtrace.js` all start this.
  *
  * It listens on 127.0.0.1 only, and answers only requests that carry the
- * session key. Nothing is sent anywhere except to Google and Figma.
+ * session key. The only address it ever calls is https://api.figma.com (cli/figma.js).
  */
 const http = require('http');
 const crypto = require('crypto');
-const core = require('../core/core.js');
-const google = require('./google.js');
 const fs = require('fs');
 const path = require('path');
+const core = require('../core/core.js');
+const C = require('./chat.js');
+const figma = require('./figma.js');
+const N = require('./suggest.js');
 const page = require('./app-page.js');
+const { exportCsv } = require('./export.js');
 
 const DEFAULT_PORT = 47615;
 const INTERVALS = [5, 10, 15, 30, 60];
-/* Figma allows people with a View seat about 5 questions a minute, and a check asks 2 per file.
-   With more than two files the timed round therefore takes its time. "Sync now" does not wait. */
-const PAUSE_BETWEEN_FILES = 24000;
+/* Figma allows people with a View seat about 5 questions a minute, and a check asks 1 per file.
+   With more than four files the timed round therefore takes its time. "Sync now" does not wait. */
+const PAUSE_BETWEEN_FILES = 14000;
 
-function startApp(cfg, engine, opts) {
+const nameFromLink = (link, key) => {
+  const m = /figma\.com\/[a-z]+\/[A-Za-z0-9]+\/(?:branch\/[A-Za-z0-9]+\/)?([^/?#]+)/.exec(link);
+  let name = '';
+  try { name = m ? decodeURIComponent(m[1]).replace(/-/g, ' ').trim() : ''; } catch (e) { /* keep empty */ }
+  return name.slice(0, 120) || 'Figma file ' + key.slice(0, 6);
+};
+const count = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+const summary = (n) => [n.comments && count(n.comments, 'new comment'), n.replies && count(n.replies, 'reply', 'replies'), n.edited && n.edited + ' edited', n.resolved && n.resolved + ' resolved', n.reopened && n.reopened + ' reopened', n.gone && n.gone + ' no longer in Figma', n.votes && count(n.votes, 'change') + ' in votes'].filter(Boolean).join(', ') || 'Nothing new';
+
+/** Reads one file from Figma into the record. asked: a person pressed the button. */
+async function syncFile(cfg, file, fetchImpl, memory, asked) {
+  const token = cfg.figmaToken, now = () => new Date().toISOString();
+  const comments = await figma.comments(fetchImpl, token, file.figmaKey);
+  const mem = memory[file.figmaKey] || (memory[file.figmaKey] = { off: 0 });
+  const known = cfg.record.load(file.figmaKey).places, roots = comments.filter((c) => !c.parent_id && c.client_meta);
+  /* a name is asked for once. Only one that says nothing, such as "Frame 12", is looked at again: someone may have named it since */
+  const again = asked || Date.now() > (mem.again || 0), dull = (p) => !p.gone && !N.hint(p).length;
+  const need = [...new Set(roots.map((c) => c.client_meta.node_id).filter(Boolean).map(String))].filter((id) => !known[id] || (again && dull(known[id])));
+  const loose = roots.filter((c) => !c.client_meta.node_id && Number.isFinite(c.client_meta.x) && !known['c' + c.id]).map((c) => ({ id: String(c.id), x: c.client_meta.x, y: c.client_meta.y || 0 }));
+  let places = {};
+  if ((need.length || loose.length) && Date.now() > mem.off) {
+    try {
+      places = await figma.places(fetchImpl, token, file.figmaKey, need, loose);
+      mem.again = Date.now() + 2 * 86400000;
+      Object.keys(places).forEach((id) => { if (known[id] && (places[id].gone || JSON.stringify(places[id]) === JSON.stringify(known[id]))) delete places[id]; });
+    }
+    catch (e) { mem.off = Date.now() + (e.status === 403 ? 86400 : Math.max(3600, Math.min(e.retryAfter || 0, 7 * 86400))) * 1000; }       /* names are nice to have: comments are read all the same */
+  }
+  return cfg.record.seen(file.figmaKey, file.name, comments, places, now());
+}
+
+function startApp(cfg, opts) {
   opts = opts || {};
   const fetchImpl = opts.fetchImpl || fetch;
   const key = opts.key || crypto.randomBytes(18).toString('hex');
-  const native = !!opts.native;
-  const status = {};           // figma key -> { at, summary, problem, threads, open }
-  const syncState = {};        // per-file memory between syncs (rate-limit pauses)
-  let screenSeen = false, login = null, lastError = null, running = null, timer = null, nextAt = null, hurry = null, slow = false, finish;
+  const native = !!opts.native, autostart = opts.autostart || null, log = opts.log || (() => {});
+  const status = {};           // figma key -> { at, okAt, summary, problem }
+  const memory = {};           // when to ask for names of artboards again
+  let screenSeen = false, running = null, timer = null, nextAt = null, hurry = null, slow = false, waitUntil = 0, finish;
   const done = new Promise((resolve) => { finish = resolve; });
-  const log = opts.log || (() => {});
-  const autostart = opts.autostart || null;
   if (autostart) autostart.refresh();
 
-  const ready = () => !!(cfg.googleClient && cfg.credentials.googleRefreshToken && cfg.figmaToken);
-  const note = (file, r) => {
-    status[file.figmaKey] = {
-      at: new Date().toISOString(), summary: r.summary || '', problem: r.problem || '',
-      okAt: r.problem ? (status[file.figmaKey] || {}).okAt : new Date().toISOString(),
-      threads: r.counts ? r.counts.threads : (status[file.figmaKey] || {}).threads,
-      open: r.counts ? r.counts.open : (status[file.figmaKey] || {}).open
-    };
+  const note = (k, news, problem) => {
+    const at = new Date().toISOString();
+    status[k] = { at, okAt: problem ? (status[k] || {}).okAt : at, summary: news ? summary(news) : '', problem: problem || '' };
   };
+  async function check(file, asked) {
+    if (Date.now() < waitUntil) return note(file.figmaKey, null, 'Figma asked us to slow down. The next try is at ' + C.clock(C.local(waitUntil)) + '.');
+    try { note(file.figmaKey, await syncFile(cfg, file, fetchImpl, memory, asked)); }
+    catch (e) {
+      if (e.status === 429) waitUntil = Date.now() + Math.min(Math.max(e.retryAfter, 30), 86400) * 1000;
+      note(file.figmaKey, null, e.message);
+    }
+    const s = status[file.figmaKey];
+    log(s.problem ? 'PROBLEM: ' + s.problem : count(1, 'file') + ' checked: ' + s.summary);     /* no names and no comments in the log */
+  }
 
-  /** Sync every connected file once. Calls made while one is running join it. */
-  function syncNow(timed) {
+  /** Check every file once. Calls made while one round is running join it. */
+  function syncNow(timed, asked) {
     if (timed !== true) slow = false;
     if (running) { if (!slow && hurry) hurry(); return running; }
     slow = timed === true;
     running = (async () => {
-      /* switched off by the person: nothing is read from Figma, nothing is written to a sheet */
-      if (!ready() || cfg.settings.paused) return;
-      const ctx = engine.context(cfg, fetchImpl, syncState);
       const files = cfg.settings.files.slice();
       for (const file of files) {
-        if (slow && files.length > 2 && file !== files[0]) {
+        /* switched off, or stopped recording this file, since the round began */
+        if (!cfg.figmaToken || cfg.settings.paused) return;
+        if (!cfg.settings.files.some((f) => f.figmaKey === file.figmaKey)) continue;
+        if (slow && files.length > 4 && file !== files[0]) {
           await new Promise((r) => { const t = setTimeout(r, opts.pause == null ? PAUSE_BETWEEN_FILES : opts.pause); if (opts.unref) t.unref(); hurry = () => { clearTimeout(t); r(); }; });
           hurry = null;
           if (cfg.settings.paused) return;
         }
-        let r;
-        try { r = await engine.syncFile(file, ctx); }
-        catch (e) { r = { problem: e.cause ? 'Offline or Google unreachable.' : e.message }; }
-        note(file, r);
-        log(file.name + ': ' + (r.problem ? 'PROBLEM: ' + r.problem : r.summary));
+        await check(file, asked);
       }
     })().finally(() => { running = null; });
     return running;
@@ -80,156 +113,174 @@ function startApp(cfg, engine, opts) {
   }
 
   const state = () => {
-    const s = cfg.settings;
+    const s = cfg.settings, rec = cfg.record, mine = new Map(s.files.map((f) => [f.figmaKey, f]));
+    let keys = [], trouble = '';
+    try { keys = rec.keys(); } catch (e) { trouble = e.message; }
+    const files = [...new Set([...mine.keys(), ...keys])].map((k) => {
+      const out = { key: k, name: mine.has(k) ? mine.get(k).name : 'Figma file ' + k.slice(0, 6), recording: mine.has(k), rev: '', threads: 0, open: 0, ...(status[k] || {}) };
+      try {
+        const d = rec.chat(k, s.me || '');
+        out.rev = rec.load(k).stamp;
+        if (!mine.has(k)) { if (!d.threads.length) return null; out.name = d.file; }
+        out.threads = d.threads.length;
+        out.open = d.threads.filter((t) => !t.resolved && t.items.some((m) => m.kind === 'say' && !m.gone)).length;
+      } catch (e) { out.problem = trouble || e.message; }
+      return out;
+    }).filter(Boolean);
     return {
-      version: core.FH_VERSION, client: !!cfg.googleClient, google: !!cfg.credentials.googleRefreshToken,
-      figma: !!cfg.figmaToken, interval: s.interval, bucket: core.fhBucketMode(s.bucket), syncing: !!running,
-      files: s.files.map((f) => ({ key: f.figmaKey, name: f.name, sheetUrl: f.sheetUrl, figmaUrl: f.figmaUrl || 'https://www.figma.com/design/' + f.figmaKey, ...(status[f.figmaKey] || {}) })),
-      nextAt: ready() && !s.paused && nextAt ? new Date(nextAt).toISOString() : null,
-      folder: s.folder || null, toMove: s.folder ? s.files.filter((f) => f.folderId !== s.folder.id).length : 0,
-      paused: !!s.paused, native, startAtLogin: autostart ? autostart.enabled() : null,
-      error: lastError, errorStep: 'm2'
+      version: core.FH_VERSION, figma: !!cfg.figmaToken, files, syncing: !!running, paused: !!s.paused, interval: s.interval,
+      nextAt: cfg.figmaToken && !s.paused && nextAt ? new Date(nextAt).toISOString() : null,
+      me: s.me || '', voting: !!s.voting, record: rec.root, ownFolder: !!s.record, trouble, native, canPick: !!opts.pickFolder, startAtLogin: autostart ? autostart.enabled() : null
     };
   };
 
+  const fileOf = (k) => { if (!figma.KEY.test(String(k)) || !(cfg.settings.files.some((f) => f.figmaKey === k) || cfg.record.keys().includes(k))) throw new Error('This file is not in DesignTrace any more.'); return k; };
+  const setting = (change) => { const s = cfg.settings; change(s); cfg.saveSettings(s); };
+
+  function useFolder(dir) {
+    dir = String(dir || '').trim().replace(/^"(.*)"$/, '$1');
+    if (dir && !path.isAbsolute(dir)) throw new Error('Enter the whole path of the folder, for example ' + (process.platform === 'win32' ? 'C:\\Users\\you\\OneDrive\\DesignTrace' : '/Users/you/DesignTrace') + '.');
+    const to = dir ? path.resolve(dir) : cfg.standardFolder;
+    if (to === cfg.record.root) return;
+    if (dir) {
+      let is; try { is = fs.statSync(to); } catch (e) { throw new Error('This folder does not exist: ' + to); }
+      if (!is.isDirectory()) throw new Error('This is a file, not a folder: ' + to);
+    } else fs.mkdirSync(to, { recursive: true, mode: 0o700 });
+    const probe = path.join(to, '.designtrace-' + crypto.randomBytes(4).toString('hex') + '.tmp');
+    try { fs.writeFileSync(probe, ''); fs.rmSync(probe); } catch (e) { throw new Error('DesignTrace may not write in this folder: ' + to); }
+    cfg.record.copyTo(to);
+    setting((s) => { if (dir) s.record = to; else delete s.record; });
+  }
+
+  /** The person's own vote, put into Figma as an emoji. One vote per person, so an earlier one is taken away. */
+  async function vote(b) {
+    const s = cfg.settings, k = fileOf(b.file), token = cfg.figmaToken;
+    if (!s.voting) throw new Error('Voting from here is off. Turn it on in Settings, or vote in Figma.');
+    if (!s.me) throw new Error('Choose your name in Settings first, so your vote is counted once.');
+    if (b.vote && !Object.prototype.hasOwnProperty.call(C.SEND, b.vote)) throw new Error('Unknown vote.');
+    const c = cfg.record.load(k).comments.get(String(b.comment));
+    if (!c || c.state === 'missing') throw new Error('This comment is no longer in Figma.');
+    const mine = core.fhReactionsList(c.reactions).filter((r) => r.user === s.me).map((r) => r.emoji);
+    const isVote = (emoji) => (C.votes({ reactions: [{ who: s.me, emoji }] })[0] || {}).key;
+    try {
+      if (b.vote && !mine.some((e) => isVote(e) === b.vote)) await figma.react(fetchImpl, token, k, c.id, C.SEND[b.vote]);
+      for (const e of mine) if (isVote(e) && isVote(e) !== b.vote) await figma.unreact(fetchImpl, token, k, c.id, e);
+    } catch (e) {
+      if (e.status === 403) throw new Error('Your Figma token may only read. To vote from here, make a new token that also has file_comments:write.');
+      throw e;
+    }
+    const file = s.files.find((f) => f.figmaKey === k);
+    if (file) await check(file);
+  }
+
   const actions = {
-    '/api/client': async (b) => {
-      let json;
-      try { json = JSON.parse(b.json); } catch (e) { throw new Error('That is not the whole JSON file. Paste everything from { to }.'); }
-      const next = google.parseClient(json), before = cfg.googleClient && google.parseClient(cfg.googleClient);
-      if (before && before.id !== next.id) {
-        /* Google ties the sheets to the project of the client that made them */
-        const same = google.projectOf(before) && google.projectOf(before) === google.projectOf(next);
-        if (!same && cfg.settings.files.length && !b.sure) {
-          return { confirm: 'This client is from another Google project. DesignTrace could then no longer open the ' + cfg.settings.files.length + ' sheet' + (cfg.settings.files.length > 1 ? 's' : '') + ' it already made. They stay in your Drive.' };
-        }
-        cfg.saveCredentials({ googleRefreshToken: '' });
-      }
-      cfg.saveGoogleClient(json);
-    },
     '/api/token': async (b) => {
       const token = String(b.token || '').trim();
       if (!token) throw new Error('Paste the token first.');
-      const res = await fetchImpl('https://api.figma.com/v1/me', { headers: { 'X-Figma-Token': token } });
-      /* 403 here only means the token has no "current user" scope, which is fine */
-      if (res.status === 401) throw new Error('Figma does not accept this token. Copy it again, or generate a new one.');
+      if (!/^[\x21-\x7e]{10,400}$/.test(token)) throw new Error('This does not look like a Figma token. It starts with figd_ and has no spaces.');
+      const name = await figma.me(fetchImpl, token);
       cfg.saveCredentials({ figmaToken: token });
+      if (name) setting((s) => { s.me = name; });
+      waitUntil = 0;
+      if (cfg.settings.files.length) syncNow().catch(() => {});
     },
     '/api/add': async (b) => {
-      const added = await engine.addFile(cfg, String(b.link || ''), { fetchImpl });
-      note({ figmaKey: added.figmaKey }, added);
+      const link = String(b.link || ''), parsed = core.fhParseFigmaUrl(link);
+      if (parsed.error) throw new Error(parsed.error);
+      if (!cfg.figmaToken) throw new Error('Connect Figma first.');
+      if (cfg.settings.files.some((f) => f.figmaKey === parsed.key)) return { key: parsed.key, had: true };
+      const file = { name: nameFromLink(link, parsed.key), figmaKey: parsed.key }, news = await syncFile(cfg, file, fetchImpl, memory);
+      setting((s) => { if (!s.files.some((f) => f.figmaKey === file.figmaKey)) s.files.push(file); });
+      note(file.figmaKey, news);
       schedule();
-      return added;
+      return { key: file.figmaKey };
     },
-    '/api/remove': async (b) => {
-      const s = cfg.settings;
-      s.files = s.files.filter((f) => f.figmaKey !== b.key);
-      cfg.saveSettings(s);
-      delete status[b.key];
-    },
-    /* "Refresh the look": today's widths, colours and drop-downs on a sheet made earlier. Never the text. */
-    '/api/look': async (b) => {
-      const file = cfg.settings.files.find((f) => f.figmaKey === b.key);
-      if (!file) throw new Error('This file is not in the list any more.');
-      if (running) await running;
-      await engine.refreshLook(cfg, file, fetchImpl);
-    },
-    '/api/folder': async (b) => {
-      if (b.what === 'create') await engine.createFolder(cfg, fetchImpl);
-      else if (b.what === 'move') return engine.moveSheets(cfg, fetchImpl);
-      else if (b.what === 'forget') { const s = cfg.settings; delete s.folder; cfg.saveSettings(s); }
-      else throw new Error('Unknown request.');
-    },
+    /* only stops reading Figma. What was recorded stays in the folder */
+    '/api/remove': async (b) => { setting((s) => { s.files = s.files.filter((f) => f.figmaKey !== b.key); }); delete status[b.key]; },
     '/api/sync': async () => {
       if (cfg.settings.paused) throw new Error('Recording is off. Turn it on first.');
-      await syncNow();
+      await syncNow(false, true);
+    },
+    '/api/edit': async (b) => { const k = fileOf(b.file), was = cfg.record.stamp(k); cfg.record.sort(k, b.patch); return { was, rev: cfg.record.stamp(k) }; },
+    '/api/vote': vote,
+    '/api/folder': async (b) => { if (running) await running; useFolder(b.path); },
+    '/api/pick-folder': async () => {
+      if (!opts.pickFolder) throw new Error('Type the path of the folder instead.');
+      const dir = await opts.pickFolder();
+      if (dir) { if (running) await running; useFolder(dir); }
+      return { chosen: !!dir };
     },
     '/api/settings': async (b) => {
-      const s = cfg.settings;
-      if (b.interval != null) {
-        if (!INTERVALS.includes(Number(b.interval))) throw new Error('Choose 5, 10, 15, 30 or 60 minutes.');
-        s.interval = Number(b.interval);
-      }
-      if (b.bucket != null) s.bucket = core.fhBucketMode(b.bucket);
-      if (b.paused != null) s.paused = !!b.paused;
+      if (b.interval != null && !INTERVALS.includes(Number(b.interval))) throw new Error('Choose 5, 10, 15, 30 or 60 minutes.');
       if (b.startAtLogin != null) {
         if (!autostart) throw new Error('Starting at login is offered when DesignTrace runs as an app: the Mac app, or DesignTrace.exe on Windows.');
         autostart.set(!!b.startAtLogin);
       }
-      cfg.saveSettings(s);
+      setting((s) => {
+        if (b.interval != null) s.interval = Number(b.interval);
+        if (b.paused != null) s.paused = !!b.paused;
+        if (b.voting != null) s.voting = !!b.voting;
+        if (b.me != null) s.me = String(b.me).slice(0, 200);
+      });
       schedule();
-      /* switched back on, or regrouped: catch up straight away */
-      if (b.bucket != null || b.paused === false) syncNow().catch(() => {});
-      if (b.bucket != null && ready() && !s.paused) (async () => { await running; for (const f of s.files) await engine.showBucket(cfg, f, fetchImpl); })().catch(() => {});
+      if (b.paused === false) syncNow().catch(() => {});            /* switched back on: catch up straight away */
     },
-    '/api/disconnect': async (b) => {
-      if (b.what === 'google') cfg.saveCredentials({ googleRefreshToken: '' });
-      if (b.what === 'figma') cfg.saveCredentials({ figmaToken: '' });
-    },
-    '/api/done': async () => { setTimeout(finish, 50); },
+    '/api/disconnect': async () => { cfg.saveCredentials({ figmaToken: '' }); },
     /* Quit from the screen: the whole app stops, not only the window */
     '/api/quit': async () => { setTimeout(() => { finish(); if (opts.onQuit) opts.onQuit(); }, 150); }
   };
 
+  const HEADERS = { 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin' };
+  const attach = (name) => ({ 'Content-Disposition': 'attachment; filename="DesignTrace' + path.extname(name) + '"; filename*=UTF-8\'\'' + encodeURIComponent(name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16)) });
+  const safeName = (s) => s.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'DesignTrace';
+
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://127.0.0.1');
-    const port = server.address().port, origin = 'http://127.0.0.1:' + port;
-    const send = (code, body, type) => {
-      res.writeHead(code, { 'Content-Type': type || 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' });
+    const send = (code, body, type, more) => {
+      res.writeHead(code, { ...HEADERS, 'Content-Type': type || 'application/json; charset=utf-8', ...more });
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
     };
-    const home = () => { res.writeHead(302, { Location: native ? '/signed-in' : '/?k=' + key }); res.end(); };
-    /* only this computer's browser, on the address we handed out */
-    if (req.headers.host !== '127.0.0.1:' + port) return send(403, { error: 'Wrong address.' });
     try {
-      if (req.method === 'GET' && url.pathname === '/api/health') return send(200, { ok: true, app: 'designtrace', version: core.FH_VERSION });
-      if (req.method === 'GET' && url.pathname === '/guide') {          /* the same public page as on GitHub: needs no key */
+      /* only this computer's browser, on the address we handed out */
+      if (req.headers.host !== '127.0.0.1:' + server.address().port) return send(403, { error: 'Wrong address.' });
+      const url = new URL(req.url, 'http://127.0.0.1'), get = req.method === 'GET', at = url.pathname, q = (n) => url.searchParams.get(n) || '';
+      if (get && at === '/api/health') return send(200, { ok: true, app: 'designtrace', version: core.FH_VERSION });
+      if (get && at === '/guide') {          /* the same public page as on GitHub: needs no key */
         const guide = path.join(__dirname, '..', 'docs', 'guide.html');
         return fs.existsSync(guide) ? send(200, fs.readFileSync(guide, 'utf8'), 'text/html; charset=utf-8') : send(404, { error: 'The guide is not in this copy.' });
       }
-      if (req.method === 'GET' && url.pathname === '/signed-in') {
-        return send(200, '<!doctype html><meta charset="utf-8"><title>DesignTrace</title><body style="font:18px system-ui;margin:80px auto;max-width:420px;text-align:center">' +
-          (lastError ? 'Google sign-in did not finish. Go back to DesignTrace to see why.' : 'Signed in. You can close this tab and go back to DesignTrace.') + '</body>', 'text/html; charset=utf-8');
+      if (q('k') !== key) return send(403, { error: 'This page was opened with an old link. Open DesignTrace again.' });
+      if (get && at === '/') {
+        const nonce = crypto.randomBytes(16).toString('base64');
+        return send(200, page.app({ key, native, nonce }), 'text/html; charset=utf-8', { 'Content-Security-Policy': "default-src 'none'; script-src 'nonce-" + nonce + "'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" });
       }
-      if (url.pathname === '/' && url.searchParams.has('state')) {
-        /* Google sends the person back here after they allow access */
-        if (!login || url.searchParams.get('state') !== login.state) return send(400, 'This sign-in link is not valid any more. Go back to DesignTrace and try again.', 'text/plain; charset=utf-8');
-        const code = url.searchParams.get('code'), used = login;
-        login = null;
-        if (!code) lastError = 'Google sign-in was cancelled.';
-        else {
-          const t = await google.exchangeCode(fetchImpl, google.parseClient(cfg.googleClient), code, origin, used);
-          if (!t.refresh_token) lastError = 'Google did not return a lasting sign-in. Remove this app at myaccount.google.com/permissions and try again.';
-          else { cfg.saveCredentials({ googleRefreshToken: t.refresh_token }); lastError = null; }
-        }
-        return home();
+      if (get && at === '/api/state') {
+        if (!url.searchParams.has('peek') && !screenSeen) { screenSeen = true; log('The screen is open.'); }   /* asked by the screen itself, not by the icon's menu */
+        return send(200, state());
       }
-      if (url.searchParams.get('k') !== key) return send(403, { error: 'This page was opened with an old link. Open DesignTrace again.' });
-      if (req.method === 'GET' && url.pathname === '/') return send(200, page(key, native), 'text/html; charset=utf-8');
-      if (req.method === 'GET' && url.pathname === '/api/state') {
-        const s = state();
-        if (!url.searchParams.has('peek')) {          /* asked by the screen itself, not by the icon's menu */
-          lastError = null;
-          if (!screenSeen) { screenSeen = true; log('The screen is open.'); }
-        }
-        return send(200, s);
+      if (get && at === '/api/data') { const k = fileOf(q('file')), d = cfg.record.chat(k, cfg.settings.me || ''); return send(200, { ...d, rev: cfg.record.load(k).stamp }); }
+      if (get && at === '/share') {
+        const d = cfg.record.chat(fileOf(q('file')), cfg.settings.me || ''), what = q('thread') ? { thread: q('thread') } : url.searchParams.has('fn') ? { fn: q('fn') } : 'all';
+        const list = C.pick(d, what), shown = q('names') === '0' ? C.hideNames({ ...d, threads: list }) : d;
+        if (!list.length) return send(404, 'There is nothing to share here any more.', 'text/plain; charset=utf-8');
+        const name = safeName(what === 'all' ? shown.file : C.path(shown, what.thread ? list[0].fn : what.fn)) + '.html';
+        return send(200, C.sharePage(shown, what, { ...page.share, now: C.local(Date.now()) }), 'text/html; charset=utf-8', q('look') ? {} : attach(name));   /* look: to see it first */
       }
-      if (req.method === 'GET' && url.pathname === '/google-start') {
-        login = google.newLogin();
-        res.writeHead(302, { Location: google.authUrl(google.parseClient(cfg.googleClient), origin, login) });
-        return res.end();
+      if (get && at === '/export') {
+        const d = cfg.record.chat(fileOf(q('file')), cfg.settings.me || '');
+        return send(200, exportCsv(d), 'text/csv; charset=utf-8', attach(safeName(d.file) + '.csv'));
       }
-      if (req.method === 'POST' && actions[url.pathname]) {
+      if (req.method === 'POST' && Object.prototype.hasOwnProperty.call(actions, at)) {
         if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(415, { error: 'Unsupported request.' });
-        let raw = '';
-        for await (const chunk of req) { raw += chunk; if (raw.length > 200000) return send(413, { error: 'Too large.' }); }
-        try { return send(200, (await actions[url.pathname](JSON.parse(raw || '{}'))) || {}); }
-        catch (e) { return send(200, { error: e.message, link: e.link }); }
+        const parts = [];
+        let size = 0;
+        for await (const chunk of req) { size += chunk.length; if (size > 4000000) return send(413, { error: 'Too large.' }); parts.push(chunk); }
+        let body;
+        try { body = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch (e) { return send(400, { error: 'Unsupported request.' }); }
+        return send(200, (await actions[at](body && typeof body === 'object' ? body : {})) || {});
       }
       send(404, { error: 'Not found.' });
     } catch (e) {
-      lastError = e.message;
-      home();
+      if (!res.headersSent) send(200, { error: e.message }); else res.end();
     }
   });
 
@@ -246,4 +297,4 @@ function startApp(cfg, engine, opts) {
   });
 }
 
-module.exports = { startApp, DEFAULT_PORT };
+module.exports = { startApp, syncFile, summary, nameFromLink, DEFAULT_PORT };

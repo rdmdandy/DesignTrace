@@ -1,7 +1,7 @@
 **What this changes**
 
 **Checks**
-- [ ] `node scripts/build.js` run, `google-sheet/Code.gs` committed
+- [ ] `node scripts/build.js` run, and what it wrote committed
 - [ ] `node --test` passes
 - [ ] Only made-up data
-- [ ] If `apps-script/glue.js` changed: manual check on a real sheet done (see CONTRIBUTING.md)
+- [ ] No new work for the user, and AI stays optional

@@ -15,13 +15,13 @@ double-click.
    Windows blocks every unsigned app: run DesignTrace from the source code there.
 3. A pink D appears near the clock; if you do not see it,
    click the small arrow there, and drag the icon out to keep it visible.
-   The screen opens in your browser: follow the four steps, once.
+   The screen opens in your browser: follow the two steps, once.
 
 | | |
 |---|---|
-| Click the icon | Opens DesignTrace: your Figma files, their sheets, settings (Google sign-in, Figma token, how often, grouping) |
-| Right-click | Menu: open a sheet, **Turn off / Turn on**, Sync now, **Start when I log in**, **Quit** |
-| Grey icon | Recording is off. Nothing is sent to Figma or Google until you turn it on |
+| Click the icon | Opens DesignTrace: your conversations, search, sharing, settings |
+| Right-click | Menu: **Turn off / Turn on**, Check Figma now, **Start when I log in**, **Quit** |
+| Grey icon | Recording is off. Figma is not asked anything until you turn it on |
 | Quit | Stops everything. Nothing keeps running |
 
 Closing the browser tab does not stop DesignTrace; the icon is the app.
@@ -34,13 +34,14 @@ Closing the browser tab does not stop DesignTrace; the icon is the app.
 | `core\`, `cli\` | DesignTrace itself, the same files as in this repo |
 | `node.exe` | Node.js from nodejs.org (licence in `node-LICENSE.txt`) |
 
-Nothing is written outside the folder except: your sign-ins in
-`%USERPROFILE%\.designtrace`, a log in `%LOCALAPPDATA%\DesignTrace`, and, only
+Nothing is written outside the folder except: the record, your settings and your
+Figma token in `%USERPROFILE%\.designtrace` (or a record folder you choose), a log in `%LOCALAPPDATA%\DesignTrace`, and, only
 while "Start when I log in" is ticked, one file `DesignTrace.cmd` in your
 Startup folder.
 
 To remove it: untick "Start when I log in", Quit, delete the folder, and
-delete `%USERPROFILE%\.designtrace` if you also want the sign-ins gone.
+delete `%USERPROFILE%\.designtrace` if you also want the record and
+the token gone.
 
 ## Build it yourself
 

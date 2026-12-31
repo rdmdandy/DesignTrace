@@ -1,159 +1,81 @@
 # Architecture
 
 ```
-            Figma REST API                         a person
-        (comments, versions, frame names)      (types in yellow columns)
-                    |                                  |
-                    v                                  v
-   +-----------------------------+        +---------------------------+
-   | adapter: fetch              |        | workbook: 6 tabs of rows  |
-   |  apps-script/glue.js (Sheet)|        |  Google Sheet, or         |
-   |  cli/sync.js (terminal)     |        |  data/<key>/workbook.json |
-   +-----------------------------+        +---------------------------+
-                    |      figma                 tabs |      ^
-                    v                                 v      | ops
-              +-----------------------------------------------------+
-              |  core/core.js   fhPlanSync({tabs, figma, settings,  |
-              |                 now}) -> {ops, events, summary}     |
-              |  pure: no network, no files, no clock               |
-              +-----------------------------------------------------+
+   api.figma.com                                        a person
+        |  comments, names of pages and artboards          |  (sorts, adds versions: optional)
+        v                                                  v
+   cli/figma.js                                      cli/screen.js  (browser)
+        |                                                  |
+        +------------------> cli/app.js <------------------+   127.0.0.1 only
+                                  |
+                             cli/record.js  ---->  <folder>/<file key>/figma-<computer>.json
+                                  |                                    sorted-<computer>.json
+                                  v
+              cli/suggest.js (names)  +  cli/chat.js (order, search, bubbles, shared file)
 ```
 
-## One function
+The Mac program (`packaging/mac/main.swift`) and `DesignTrace.exe`
+(`packaging/windows/DesignTrace.cs`) hold no logic. They start the engine with
+the Node.js inside the download, show its screen and an icon, and hold its input
+open: when they go away for any reason, the engine stops too.
 
-`fhPlanSync` takes what the workbook looks like now and what Figma just
-returned, and gives back the list of cell writes ("ops") that bring the
-workbook up to date. Three kinds of op exist:
+## The record
 
-| Op | Meaning |
+There is no database. Per Figma file and per computer there are two JSON files:
+
+| File | Holds |
 |---|---|
-| `set` | Write a block of cells at a row and column |
-| `append` | Add rows at the end of a tab |
-| `replace` | Clear a tab's body and write these rows |
-| `sort` | Put the rows of a tab in order by the first column (Functions only, and only if it was in order before) |
+| `figma-<computer>.json` | Every comment this computer saw, with all earlier texts, and the names around it |
+| `sorted-<computer>.json` | What people changed: names and parents of functions, where a thread belongs, versions and where they stand |
 
-An adapter only has to read tabs, fetch from Figma, and apply ops. That is why
-every route shares all behaviour, and why a new runtime (a local mini app,
-Notion) is a small job. There are three adapters today:
+**A file never has two writers.** Each computer writes its own two files and
+reads everyone's, so a team can share the folder with any sync service, which
+would otherwise make "conflicted copies". `<computer>` is a random number.
 
-| Route | Adapter | Workbook |
-|---|---|---|
-| A. The app | `cli/designtrace.js` + `cli/google.js`, run by `cli/app.js` | A Google Sheet, through the Sheets REST API (values written as RAW) |
-| B. Script inside the sheet | `apps-script/glue.js` | The sheet the script is bound to |
-| C. Files only | `cli/sync.js` + `cli/workbook.js` | `data/<key>/workbook.json` plus CSV files |
+Joining them:
 
-Route A reads the sheet with two requests (tab list and time zone, then all
-six tabs in one `values:batchGet`) and writes nothing on a quiet heartbeat.
-Dates a person typed arrive as Sheets day numbers in the sheet's own time
-zone and are turned into local `YYYY-MM-DD HH:mm` text before the core sees them.
+- Comments: the copy that changed last wins, and all earlier texts are kept.
+- Sorting: every single fact (the name of a function, the place of a thread) has
+  a time, and the latest wins. Two people can sort at the same time.
 
-## The app around route A
+Saving is "whole or not at all": write a new file, flush it, rename it over the
+old one, keep a `.bak`. A file that cannot be read is set aside, never
+overwritten. A comment that disappears from Figma is marked as gone and stays.
 
-`cli/app.js` is the whole app engine: one small HTTP server on `127.0.0.1:47615`
-that serves the screen (`cli/app-page.js`), runs the set-up steps, and runs
-the background loop that calls `syncFile` for every connected file. It holds
-no state of its own beyond "last result per file" for display; settings live
-in `~/.designtrace` and the record lives in the sheets.
+## Functions make themselves
 
-```
-  Mac app (packaging/mac/main.swift)    Windows (packaging/windows/DesignTrace.cs)  any system
-  menu-bar icon + window (WKWebView)    icon near the clock + your browser          node cli/designtrace.js + your browser
-            \                                   |                                  /
-             +----------------- starts, and shows the screen of -------------------+
-                              |
-                      cli/app.js  (engine)
-                 screen | set-up steps | sync loop
-                              |
-              cli/designtrace.js syncFile -> core fhPlanSync
-```
+`cli/suggest.js` reads the way from the page to the artboard and drops names that
+say nothing ("Page 1", "Frame 12", "v2", "iPhone 15"). What is left is the
+function. If an artboard has no real name, its biggest text is used.
 
-The Mac program adds nothing to the logic. It starts the engine with the
-Node.js inside the app, holds a pipe to it (when the app goes away for any
-reason the engine sees the pipe close and exits), shows the screen in a
-window, and reads `/api/state` for its menu. Google sign-in opens in the
-normal browser, because Google does not allow sign-in inside an app's own
-web view. A Windows app can be built the same way.
+These functions are not stored. They are worked out each time from the names in
+Figma, with an id made from the path. Only what a person changes is saved, and it
+always wins. So a renamed artboard moves its threads by itself, and there is
+nothing to tidy.
 
-## The workbook is the database
+Threads without any useful name are under "Other". For those a person can copy a
+question to the AI their company allows and paste the answer. The app calls no AI.
 
-There is no hidden state. Everything the next sync needs is in the tabs:
+## Checking Figma
 
-| Tab | Written by | Role |
-|---|---|---|
-| Raw | bot | Last known state of every comment. The diff compares Figma against this. |
-| Log | bot, append-only | One row per observed change. |
-| Inbox | bot + person | One row per thread. Bot columns are updated in place; the four user columns of an existing row are never written. |
-| Functions | person + bot | Feature tree. Bot appends missing paths and fills the count columns. |
-| Versions | person + bot | Function versions. Bot appends missing ones and fills "Caused by" / "Agreed by". |
-| Timeline | bot | Derived from the other tabs, rebuilt every sync. |
+| Call | When |
+|---|---|
+| `GET /v1/files/:key/comments` | Every check (5 minutes by default) |
+| `GET /v1/files/:key?ids=…&depth=6` | For artboards not seen before, all in one request. For ones without a name again after 2 days, or on "Check Figma now" |
+| `POST` / `DELETE …/reactions` | Only when a person votes, and voting is on |
 
-Consequences:
+If Figma refuses names (a small monthly allowance on Viewer seats), comments are
+still recorded and names are asked for later. If Figma cannot be reached, nothing
+is changed and nothing is marked as deleted.
 
-- The record travels with the sheet. Copy the sheet and the history comes too.
-- A crash between two writes cannot corrupt anything: the next sync compares
-  again and writes only what still differs.
-- A sync with nothing new produces zero ops, so a heartbeat is cheap.
+## Sharing
 
-## Steps inside `fhPlanSync`
+`chat.sharePage` draws the same bubbles as the app into one HTML file, without
+scripts, with a policy that forbids loading anything. The voting state and
+earlier texts are in the file as text and links.
 
-1. **Diff** Raw against Figma: new comment, reply, edited, resolved, reopened,
-   reaction added or removed, no longer in Figma, back in Figma. A comment that
-   disappears is marked `missing` and kept.
-2. **Log**: append the events. This is the first write of every sync.
-3. **Inbox**: find each thread's row by Thread ID (so sorting is safe), update
-   bot cells that differ, append rows for new threads. A new thread on a frame
-   whose earlier threads were filed gets that function pre-filled.
-4. **Versions**: create rows for versions mentioned in the Inbox.
-5. **Functions**: create rows for paths mentioned anywhere, plus their parents.
-6. **Timeline**: rebuild; write only if it differs.
-7. **Raw**: last. A changed comment rewrites its own row; a new one is added
-   at the end. Rows never move.
+## Not built, on purpose
 
-### If a sync is cut short
-
-Writes are not one transaction in any adapter, so the order is the safety:
-Log first, Raw last. Raw is the only place the previous state of a comment
-lives. As long as Raw is untouched, the next sync sees the same differences
-again and redoes them; everything in between (Inbox, Versions, Functions,
-Timeline) is derived and is written the same way a second time. Events that
-were already logged for a comment in its latest batch are recognised and not
-logged twice. An adapter must apply ops in the order given, and must never
-clear a tab before writing its new rows (`replace` writes first, then clears
-what is left over below). `test/interrupted.test.js` stops a sync after every
-single write and checks the result against an undisturbed run.
-
-If Figma could not be reached, `figma` is `null`: steps 1 and 2 are skipped
-(so nothing is wrongly marked deleted) and steps 3 to 6 still apply the
-person's edits.
-
-## Time
-
-Stored instants are ISO UTC (Raw tab). Everything shown to people is a local
-`YYYY-MM-DD HH:mm` string, produced by a `parts(date)` function the adapter
-supplies (`Utilities.formatDate` in Apps Script, `Intl` in Node). The timeline
-sorts these strings, so no time-zone maths happens in the core.
-
-## Text safety
-
-Comment text is untrusted. In Sheets, cells written by the bot are formatted as
-plain text, and any value starting with `=`, `+` or `'` gets an invisible
-zero-width prefix that is stripped again on read. The CSV export prefixes
-formula-like cells with an apostrophe.
-
-## Cost of a sync
-
-| Call | Figma tier | When |
-|---|---|---|
-| `GET /v1/files/:key/comments` | 2 | Every sync |
-| `GET /v1/files/:key/versions` | 2 | Every sync, first page only (five pages on first import) |
-| `GET /v1/files/:key/nodes` | 1 | Only when a comment sits on a frame not seen before; paused 24 h after a refusal |
-
-Measured on a laptop with 5,000 threads / 20,000 comments: first import about
-0.5 s, quiet heartbeat about 0.6 s of planning. Apps Script allows 6 minutes
-per run.
-
-## Not built yet
-
-- No webhooks: they need a public server, which a zero-install tool cannot assume.
-- No write-back to Figma.
-- No tracking of when a person changed a Function or version cell.
+- No server, so no webhooks and no live link to share.
+- No editing or resolving of Figma comments.
+- No queue of unsorted things.

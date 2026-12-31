@@ -1,5 +1,7 @@
 /** The chat bubbles and the one-file page people email to each other. */
 const test = require('node:test');
+const fs = require('fs');
+const path = require('path');
 const assert = require('node:assert/strict');
 const vm = require('vm');
 const C = require('../cli/chat.js');
@@ -76,10 +78,54 @@ test('edited: the first text is its own bubble, higher up, and the new one links
 });
 
 test('search: finds comments by word, person and frame, and the first text of an edited one', () => {
-  const t = [{ id: 'a', frame: 'Card form', items: [say('Dan', '04 10:00', 'Legal agrees.', { was: 'I will ask legal.', edited: '2026-03-04 12:00' }), say('Amy', '04 11:00', 'Fine')] }], refs = (q) => C.search(t, q).map((h) => h.ref + (h.old ? ' old' : ''));
+  const t = [{ id: 'a', frame: 'Card form', items: [say('Dan', '04 10:00', 'Legal agrees.', { was: 'I will ask legal.', edited: '2026-03-04 12:00' }), say('Amy', '04 11:00', 'Fine')] }], refs = (q) => C.search({ functions: [], threads: t }, q).map((h) => h.ref + (h.old ? ' old' : ''));
   assert.deepEqual(refs('legal'), ['a:0', 'a:0 old']);
   assert.deepEqual(refs('amy card'), ['a:1']);
   assert.deepEqual([refs('nothing'), refs('  ')], [[], []]);
+});
+
+test('search: also versions, dates, people who voted, functions, and words spread over a thread', () => {
+  const d = { functions: [{ id: '1', name: 'Payment', parent: '' }], threads: [
+    { id: 'a', fn: '1', frame: 'Card form', resolved: '2026-03-05 09:00', items: [say('Amy', '04 14:20', 'I cannot find the CVV field'), say('Ben', '05 08:10', 'Too narrow on my mobile', { reactions: [{ who: 'Chloe Example', emoji: ':x:' }] }), { kind: 'version', name: 'v3 Stacked on mobile', at: '2026-03-05 10:00' }] },
+    { id: 'b', fn: '', frame: 'Sign up', items: [say('Dan', '14 11:00', 'Is the phone number needed?')] }] };
+  const refs = (q) => C.search(d, q).map((h) => h.ref);
+  assert.deepEqual(refs('stacked'), ['a:2']);
+  assert.deepEqual(refs('v3'), ['a:2']);
+  assert.deepEqual(refs('CVV mobile').sort(), ['a:0', 'a:1', 'a:2'], 'one word here, the other there');
+  assert.deepEqual(refs('Why did we change the CVV?'), [], 'every word that says something counts');
+  assert.deepEqual(refs('Why is the CVV stacked?').sort(), ['a:0', 'a:2']);
+  assert.deepEqual([refs('04/03'), refs('4/3/2026'), refs('4 March'), refs('4th march')], [['a:0'], ['a:0'], ['a:0'], ['a:0']]);
+  assert.deepEqual(refs('march').length, 4);
+  assert.deepEqual([refs('chloe'), refs('dan phone')], [['a:1'], ['b:0']]);
+  assert.equal(refs('payment').length, 3);
+  assert.deepEqual(refs('resolved ben'), ['a:1']);
+  assert.deepEqual([refs('narow'), refs('nubmer'), refs('zebra')], [['a:1'], [], []], 'one letter wrong is forgiven');
+});
+
+test('sharing without names: nobody can be recognised, also not inside the text', () => {
+  const d = { file: 'File', me: 'Dee Example', functions: [{ id: '1', name: 'For Amy', parent: '' }], threads: [{ id: 'a', fn: '1', frame: 'x', link: 'https://www.figma.com/design/k/#1', items: [say('Amy Lee', '04 14:20', 'Ask @Dee Example or amy', { was: 'Ask Ben', edited: '2026-03-04 15:00', reactions: [{ who: 'Ben', emoji: ':x:' }] }), say('Dee Example', '04 14:30', 'Beneath it is fine')] }] };
+  const html = C.sharePage(C.hideNames(d), 'all', { css: '', icon: '', now: '2026-03-05 10:00' });
+  assert.ok(!/amy|lee|dee|\bben\b|figma\.com/i.test(html), html.slice(-900));
+  assert.ok(html.includes('Person 1') && html.includes('Beneath it is fine'));
+  assert.equal(d.threads[0].items[0].who, 'Amy Lee', 'the record itself is not touched');
+});
+
+test('functions make themselves from Figma, and what a person changed stays, also for later comments', () => {
+  const t = (id, hint, node) => ({ id, hint, node, frame: 'x', items: [say('Amy', '04 10:00', 'Hi')] }), all = () => ({ functions: [], threads: [t('1', ['Checkout', 'Card form'], 'n1'), t('2', ['Checkout', 'Wallet'], 'n2'), t('3', [], '')] });
+  const paths = (d) => d.functions.map((f) => C.path(d, f.id)).sort(), where = (d) => d.threads.map((x) => (x.fn ? C.path(d, x.fn) : ''));
+  const d = C.arrange(all(), {});
+  assert.deepEqual([paths(d), where(d)], [['Checkout', 'Checkout / Card form', 'Checkout / Wallet'], ['Checkout / Card form', 'Checkout / Wallet', '']]);
+  /* each step: what the screen changes, saved as single values, read again with a new comment on the same artboard */
+  const step = (saved, change) => { const x = C.arrange(all(), saved), was = C.sortOf(x); change(x); const next = { ...saved, ...C.changes(was, C.sortOf(x)) }, y = all(); y.threads.push(t('4', ['Checkout', 'Card form'], 'n1'), t('5', ['Checkout', 'Card form'], 'n9')); return [next, C.arrange(y, next)]; }, f = (x, n) => x.functions.find((y) => y.name === n);
+  let [s, e] = step({}, (x) => { f(x, 'Card form').name = 'Pay by card'; });
+  assert.deepEqual([Object.keys(s).length, where(e)], [1, ['Checkout / Pay by card', 'Checkout / Wallet', '', 'Checkout / Pay by card', 'Checkout / Pay by card']]);
+  [s, e] = step({}, (x) => { x.threads[0].fn = f(x, 'Wallet').id; });
+  assert.deepEqual(where(e), ['Checkout / Wallet', 'Checkout / Wallet', '', 'Checkout / Wallet', 'Checkout / Card form'], 'learns per artboard');
+  [s, e] = step({}, (x) => { const g = f(x, 'Card form'); x.threads[0].fn = g.parent; x.functions = x.functions.filter((y) => y !== g); });
+  assert.deepEqual([paths(e), where(e)[4]], [['Checkout', 'Checkout / Wallet'], 'Checkout'], 'removed stays removed');
+  [s, e] = step({}, (x) => { x.threads[1].fn = ''; });
+  assert.deepEqual([where(e)[1], paths(e)], ['', ['Checkout', 'Checkout / Card form']], 'an automatic function without threads goes away');
+  assert.deepEqual(C.changes(C.sortOf(e), C.sortOf(e)), {});
 });
 
 test('shared file: a parent is named once above its functions, not in every line', () => {
@@ -93,6 +139,13 @@ test('shared file: a parent is named once above its functions, not in every line
 
 test('prototype: its scripts are valid', () => {
   const parts = [...prototype().matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-  assert.equal(parts.length, 3);
+  assert.equal(parts.length, 4);
   parts.forEach((s) => assert.doesNotThrow(() => new vm.Script(s)));
+});
+
+test('the demo page has every part its script needs from the first moment', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../cli/screen.js'), 'utf8').replace(/if \(!DEMO\) \{\n[\s\S]*?\n\}\n/, ''), html = require('../scripts/chat-prototype.js').prototype();
+  const used = src.split('\n').filter((l) => /^(const \w+ = )?\$\('/.test(l)).flatMap((l) => [...l.split('=>')[0].matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]));
+  assert.ok(used.length > 15);
+  used.forEach((id) => assert.ok(html.includes('id="' + id + '"'), id + ' is not on the demo page'));
 });

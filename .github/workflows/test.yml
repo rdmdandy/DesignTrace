@@ -20,4 +20,3 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: node scripts/build.js --check
       - run: node --test
-      - run: node cli/demo.js

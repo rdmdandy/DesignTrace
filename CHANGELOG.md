@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+
+- Set-up explains better when to choose External or Internal for the Google
+  client, and step 2 says what to do when Google answers "Access blocked".
+
 ## 0.3.5 - 2026-12-31
 
 - **New screen, dark:** a top bar to paste a Figma link, a menu on the left

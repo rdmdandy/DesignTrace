@@ -53,6 +53,7 @@ module.exports = (key, native) => `<!doctype html>
   .n { width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--raised); display: inline-grid; place-items: center; font-size: 13px; }
   .done .n { background: var(--ok-bg); color: var(--ok); } .locked h2 { color: var(--soft); }
   .body { padding: 10px 0 0 40px; }
+  .card a.button + .hint { margin-top: 14px; }
   .hint { font-size: 14px; color: var(--soft); margin: 4px 0 12px; } .hint b, .hint a { color: var(--text); }
   ol { padding-left: 20px; margin: 6px 0 12px; font-size: 14px; } li { margin: 7px 0; }
   code { background: var(--code); border-radius: 5px; padding: 2px 6px; font: 12.5px ui-monospace, Consolas, Menlo, monospace; }
@@ -124,7 +125,7 @@ module.exports = (key, native) => `<!doctype html>
     <ol>
       <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project (any name).</li>
       <li>Enable the <a href="https://console.cloud.google.com/apis/library/sheets.googleapis.com" target="_blank" rel="noopener">Google Sheets API</a> for it.</li>
-      <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, enter an app name and your email. Choose <b>Internal</b> if your company uses Google Workspace, otherwise <b>External</b> and then <b>Publish app</b>.</li>
+      <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, enter an app name and your email. Choose <b>External</b>, then press <b>Publish app</b> under <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a>. Choose <b>Internal</b> only if everyone will sign in with an account of the same company; a personal Gmail is then refused.</li>
       <li>Under <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, create a client of type <b>Desktop app</b> and download its JSON file.</li>
       <li>Open that file in a text editor and paste all of it here:</li>
     </ol>
@@ -136,6 +137,7 @@ module.exports = (key, native) => `<!doctype html>
   <div class="body">
     <p class="hint">Your browser opens Google. You allow this app to see and edit <b>only the sheets it creates itself</b>. It cannot open anything else in your Drive.</p>
     <a class="button" target="_blank" rel="noopener" href="/google-start?k=${key}">Sign in with Google</a>
+    <p class="hint">Google says "Access blocked"? Open <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a> in the same project. If the user type is Internal, press <b>Make external</b>. If the status is Testing, press <b>Publish app</b>. Then sign in again; the JSON stays the same.</p>
   </div><p class="msg" id="m2" role="status"></p></section>
 
 <section class="card" id="s3"><h2><span class="n">3</span>Connect Figma</h2>

@@ -23,11 +23,13 @@ may differ slightly from what you see.
 3. **Describe the app.** Open <https://console.cloud.google.com/auth/overview>
    (Google Auth Platform, formerly "OAuth consent screen") and press Get
    started. Enter an app name and your email address.
-   - **Company Google Workspace account:** choose **Internal**. Only people in
-     your organisation can sign in, and Google asks for no review.
-   - **Personal Gmail account:** choose **External**. Then, under Audience,
+   - **External** works with any Google account, including a personal Gmail.
+     Then, under [Audience](https://console.cloud.google.com/auth/audience),
      press **Publish app**. While an External app is left in "Testing", Google
      signs you out again after 7 days.
+   - **Internal** only lets in accounts of the company that owns the project.
+     Choose it when everyone signs in with a company account. A personal Gmail
+     is refused.
 4. **Create the client.** Open <https://console.cloud.google.com/auth/clients>,
    press Create client, choose the type **Desktop app**, and create it.
 5. **Download the JSON.** Press the download button next to the new client.
@@ -78,6 +80,7 @@ To disconnect: delete that folder, and remove the app at
 | Message | What to do |
 |---|---|
 | "This is not a Google OAuth client file" | Paste the whole downloaded file, from `{` to `}`. It must be a Desktop app client. |
+| "DesignTrace can only be used within its organisation" or "Error 403: org_internal" | The app is Internal and you chose an account outside that company. Open [Audience](https://console.cloud.google.com/auth/audience), press **Make external**, choose In production (or press Publish app), and sign in again. The JSON stays the same. Or sign in with your company account. |
 | Google shows "Access blocked" or "Error 403: access_denied" | The app is External and still in Testing, and your account is not a test user. Press Publish app (step 3). |
 | "Your Google sign-in has expired or was removed" | In DesignTrace choose **sign in again** (under Settings) and sign in. If this happens every week, the app is still in Testing. |
 | "Google Sheets API has not been used in project…" | Step 2 was skipped, or done in a different project. |

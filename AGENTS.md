@@ -14,8 +14,8 @@ changes, and to use as few tokens as you can.
    terminal window, so it keeps running after you stop. If you must start it
    yourself, set `DESIGNTRACE_NO_BROWSER=1` and give the user the printed link,
    without repeating the link's key anywhere else.
-4. The screen has two steps: a Figma token with `file_comments:read` and
-   `file_content:read`, and the link of a Figma file.
+4. The screen has two steps: a Figma token with `file_comments:read`,
+   `file_content:read` and `file_metadata:read`, and the link of a Figma file.
 5. To check the result without touching secrets: `node cli/designtrace.js status`.
 6. Stop. It records by itself from here. Do not poll it or stay in a loop.
 

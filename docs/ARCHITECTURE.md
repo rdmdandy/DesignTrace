@@ -62,6 +62,7 @@ question to the AI their company allows and paste the answer. The app calls no A
 | Call | When |
 |---|---|
 | `GET /v1/files/:key/comments` | Every check (5 minutes by default) |
+| `GET /v1/files/:key/meta` | Once a day for each file: its name and its folder. After a refusal (no `file_metadata:read`) one file asks again after a day |
 | `GET /v1/files/:key?ids=…&depth=6` | For artboards not seen before, all in one request. For ones without a name again after 2 days, or on "Check Figma now" |
 | `POST` / `DELETE …/reactions` | Only when a person votes, and voting is on |
 

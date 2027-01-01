@@ -7,16 +7,16 @@
 const DEMO = !!DT.files;
 let FILES = DT.files || [], d = FILES[0] || { key: '', file: '', me: '', functions: [], threads: [] };
 const C = DTChat, $ = (id) => document.getElementById(id), esc = C.esc, wide = () => matchMedia('(min-width: 901px)').matches;
-/* views above the tree: every thread, those with a decision, and those Figma has no name for */
-const VIEWS = { '*': 'All conversations', '': 'Ungrouped', '!': 'Decisions', '+': 'Resolved' }, isView = (id) => id in VIEWS, nameOf = (id) => VIEWS[id] || C.leaf(d, id);
+/* two ways into the same threads, each a tab: how far they are, or what they are about (the functions, with what has none first) */
+const VIEWS = { '*': 'All comments', '?': 'Open', '!': 'Decisions', '+': 'Resolved', '': 'Ungrouped' }, STATUS = ['*', '?', '!', '+'], home = (id) => (STATUS.includes(id) ? 'status' : 'fns'), isView = (id) => id in VIEWS, nameOf = (id) => VIEWS[id] || C.leaf(d, id);
 let much = 40, rows = 150, left = 0;
-let fn = DEMO ? '2' : '*', open = null, editing = null, drag = null, picking = false, sel = new Set(), ver = null, past = null, show = 'all', scope = 'all', hit = null;
+let fn = '*', side = 'status', open = null, drag = null, picking = false, sel = new Set(), ver = null, past = null, show = 'all', scope = 'all', hit = null;
 const roll = () => wide() ? $('flow') : document.scrollingElement;
 /* sorts in the order things were made */
 let clock = 0; const newId = () => (clock = Math.max(clock + 1, Date.now())).toString(36) + Math.random().toString(36).slice(2, 8);
-const view = (v) => { document.body.dataset.view = v; if (!wide()) document.scrollingElement.scrollTo({ top: 0, behavior: 'instant' }); if (v === 'room') setTimeout(tell, 600); };
+const view = (v) => { document.body.dataset.view = v; if (v === 'room') { lastY = 0; top2.classList.remove('small'); topFits(); } if (!wide()) document.scrollingElement.scrollTo({ top: 0, behavior: 'instant' }); if (v === 'room') setTimeout(tell, 600); };
 const fits = (t) => show === 'all' || (show === 'done') === !!t.resolved, query = () => $('find').value.trim();
-const inside = (id) => { if (id === '*') return () => true; if (id === '!') return C.decided; if (id === '+') return (t) => !!t.resolved; const ids = new Set(id === '' ? [''] : C.within(d, id)); return (t) => ids.has(t.fn); };
+const inside = (id) => { if (id === '*') return () => true; if (id === '!') return C.decided; if (id === '?') return (t) => !t.resolved; if (id === '+') return (t) => !!t.resolved; const ids = new Set(id === '' ? [''] : C.within(d, id)); return (t) => ids.has(t.fn); };
 const shown = () => { const is = inside(fn); return d.threads.filter((t) => is(t) && fits(t)).sort((a, b) => C.start(a) < C.start(b) ? -1 : 1); };
 const count = (id) => { const is = inside(id); return d.threads.filter((t) => is(t) && fits(t)).length; };
 /* who has which colour: worked out once for each look at a file, not for every row */
@@ -26,19 +26,30 @@ const lit = (s) => { const w = C.words(query()).map((x) => x.replace(/[.*+?^$()|
 const found = (where) => (where === 'all' ? FILES : [d]).flatMap((f) => C.search({ ...f, threads: f.threads.filter((t) => fits(t) && (where !== 'thread' || t.id === open)) }, query()).map((h) => ({ ...h, f })));
 const result = (h, i) => { const s = C.state(h.t), v = h.m.kind === 'version'; return '<button class="talk" data-hit="' + i + '"' + (hit && hit.ref === h.ref && hit.f.key === h.f.key && hit.old === h.old ? ' aria-current="true"' : '') + '>' + (v ? '<span class="av v" aria-hidden="true">v</span>' : '<span class="av t' + C.tone(h.m.who, people(h.f)) + '" aria-hidden="true">' + esc(C.initials(h.m.who)) + '</span>') + '<span><strong><span>' + (v ? 'Version' : lit(h.m.who)) + '</span><small class="' + s.cls + '">' + s.short + '</small></strong><span class="full">' + lit(h.text) + (h.old ? ' <i>(first text)</i>' : '') + '</span><span class="from">' + (C.leaf(h.f, h.t.fn) === h.t.frame ? '' : '<span class="leaf">' + esc(C.leaf(h.f, h.t.fn)) + '</span>') + lit(h.t.frame) + (scope === 'all' && h.f !== d ? '<br>' + esc(h.f.file) : '') + '</span></span></button>'; };
 /* where something is: parents as links, never repeated in the lists below */
-const crumbs = (list) => list.map((f) => '<button data-crumb="' + f.id + '">' + esc(f.name) + '</button>').join('<span aria-hidden="true">›</span>');
+const crumbs = (list, tail) => { const all = list.map((f) => '<button data-crumb="' + f.id + '">' + esc(f.name) + '</button>').concat(tail ? '<b>' + esc(tail) + '</b>' : []), n = all.length, line = '<i aria-hidden="true">/</i>';
+  return all.map((x, i) => '<span class="' + (n > 2 && i && i < n - 1 ? 'mid' : i ? 'end' : '') + '">' + (i ? line : '') + x + '</span>' + (n > 2 && !i ? '<span class="dots">' + line + '<button data-path aria-label="Show the whole path">…</button></span>' : '')).join(''); };
+/* the top of a thread on a phone: small while the person reads down, and as it was when they go back up or press it. What is below never jumps: the room it gives up stays empty */
+const top2 = document.querySelector('.top'); let base = 0, lastY = 0;
+const topIs = (small, path) => { top2.classList.toggle('small', !!small); $('trail').classList.toggle('open', !!path); top2.style.setProperty('--gap', base - top2.offsetHeight + 'px'); };
+const topFits = () => { const small = top2.classList.contains('small'); top2.classList.remove('small'); $('trail').classList.remove('open'); base = top2.offsetHeight; topIs(small); };
+addEventListener('resize', topFits);
+addEventListener('scroll', () => { const y = scrollY, by = y - lastY, small = top2.classList.contains('small'); if (wide() || document.body.dataset.view !== 'room') return; if (Math.abs(by) < 24 && y > 30) return; lastY = y;
+  if (y <= 30) topIs(false); else if (by > 0) topIs(true); else if (small && y + innerHeight < document.documentElement.scrollHeight - 60) topIs(false); }, { passive: true });
+top2.addEventListener('click', (e) => { if (!wide() && top2.classList.contains('small') && !e.target.closest('button, a')) { lastY = scrollY; topIs(false); } });
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-path]'), nav = b && b.closest('.crumbs'); document.querySelectorAll('.crumbs.open').forEach((x) => { if (x !== nav && !(x.contains(e.target))) { if (x.id === 'trail') topIs(top2.classList.contains('small')); else x.classList.remove('open'); } }); if (nav) { if (nav.id === 'trail') topIs(false, true); else nav.classList.add('open'); } });
 /* one tree to choose a place from, for threads and for functions */
 const choose = (title, now, top, skip, go) => { const row = (id, name, inner) => '<li><button data-to="' + id + '"' + (id === now ? ' disabled' : '') + '><span>' + esc(name) + '</span>' + (id === now ? '<small>Now here</small>' : '') + '</button>' + (inner || '') + '</li>';
   const tree = (id) => { const k = C.kids(d, id).filter((f) => f.id !== skip); return k.length ? '<ul>' + k.map((f) => row(f.id, f.name, tree(f.id))).join('') + '</ul>' : ''; };
   $('wt').textContent = title; $('where').innerHTML = '<ul>' + row('', top) + '</ul>' + tree(''); $('where').onclick = (e) => { const b = e.target.closest('[data-to]'); if (b) { $('place').close(); go(b.dataset.to); } }; $('place').showModal(); };
 /* every row is one page and does one thing: open it. What is inside something is only on its own page, never in the same list */
-const ICON = { '*': '<path d="M3 5.5h14v9H9l-3.5 3v-3H3z"/>', '': '<path d="M3 11l2.5-6h9L17 11v5H3zM3 11h4.2l1.1 2h3.4l1.1-2H17"/>', '!': '<path d="M5 17.5v-15M5 3.5h10l-2.2 3.7L15 11H5"/>', '+': '<circle cx="10" cy="10" r="7"/><path d="M6.8 10.2l2.3 2.3 4.2-4.7"/>', f: '<path d="M2.5 5h5l1.7 2h8.3v9.5h-15z"/>' };
-const page = (id, name, now) => '<li><button class="fn' + (now ? ' now' : '') + '" draggable="' + !isView(id) + '" data-fn="' + id + '"' + (now ? ' aria-current="true"' : '') + '><svg class="' + (isView(id) ? '' : 'dir') + '" viewBox="0 0 20 20" aria-hidden="true">' + (ICON[id] || ICON.f) + '</svg><span>' + esc(name) + '</span><small>' + count(id) + '</small><svg class="chev" viewBox="0 0 10 20" aria-hidden="true"><path d="M2 5l5 5-5 5"/></svg></button></li>';
+const ICON = { '?': '<circle cx="10" cy="10" r="7"/>', '*': '<path d="M3 5.5h14v9H9l-3.5 3v-3H3z"/>', '': '<path d="M3 11l2.5-6h9L17 11v5H3zM3 11h4.2l1.1 2h3.4l1.1-2H17"/>', '!': '<path d="M5 17.5v-15M5 3.5h10l-2.2 3.7L15 11H5"/>', '+': '<circle cx="10" cy="10" r="7"/><path d="M6.8 10.2l2.3 2.3 4.2-4.7"/>', f: '<path d="M2.5 5h5l1.7 2h8.3v9.5h-15z"/>' };
+const PEN = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l.8-3.6L13.6 3.6a1.4 1.4 0 0 1 2 0l.8.8a1.4 1.4 0 0 1 0 2L7.6 15.2z"/></svg>';
+const page = (id, name, now) => '<li' + (isView(id) ? '' : ' class="slip"') + '><button class="fn' + (now ? ' now' : '') + '" draggable="' + !isView(id) + '" data-fn="' + id + '"' + (now ? ' aria-current="true"' : '') + '><svg class="' + (isView(id) ? '' : 'dir') + '" viewBox="0 0 20 20" aria-hidden="true">' + (ICON[id] || ICON.f) + '</svg><span>' + esc(name) + '</span><small>' + count(id) + '</small><svg class="chev" viewBox="0 0 10 20" aria-hidden="true"><path d="M2 5l5 5-5 5"/></svg></button>' + (isView(id) ? '' : '<button class="pen" data-pen="' + id + '" aria-label="Rename ' + esc(name) + '" title="Rename">' + PEN + '</button>') + '</li>';
 const pages = (list) => (list.length ? '<ul class="pages">' + list.join('') + '</ul>' : '');
 /** The way back from here: the function around it, or the first page. */
 const above = () => (isView(fn) ? '' : (d.functions.find((f) => f.id === fn) || {}).parent || '');
 const slide = (dir) => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; [document.body.dataset.view === 'tree' && !wide() ? 'tree' : document.body.dataset.view === 'room' && !wide() ? 'flow' : 'talks', 'title'].forEach((id) => $(id).animate([{ transform: 'translateX(' + dir * (wide() ? 24 : 70) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' })); };
-const go = (id, dir) => { fn = id; much = 40; rows = 150; open = ver = null; draw(); view('list'); slide(dir); };
+const go = (id, dir) => { fn = id; side = home(id); much = 40; rows = 150; open = ver = null; draw(); view('list'); slide(dir); };
 const older = (n) => (n > rows ? '<p class="empty"><button id="older">Show more (' + (n - rows) + ')</button></p>' : ''), newestFirst = (list) => list.map((t) => [C.newest(t), t]).sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0)).map((x) => x[1]);
 const talk = (t) => { const m = C.says(t), last = m[m.length - 1], s = C.state(t), v = C.votes(m.slice().reverse().find((x) => C.votes(x).length) || {});
   return '<button class="talk" draggable="true" data-talk="' + t.id + '"' + (picking ? ' aria-pressed="' + sel.has(t.id) + '"' : t.id === open ? ' aria-current="true"' : '') + '>' + (picking ? '<span class="pickme" aria-hidden="true">' + (sel.has(t.id) ? '✓' : '') + '</span>' : '<span class="av t' + C.tone(m[0].who, people(d)) + '" aria-hidden="true">' + esc(C.initials(m[0].who)) + '</span>') +
@@ -48,20 +59,25 @@ function draw(keep) {
   const at = document.activeElement, k = at && ['talk', 'fn', 'ver'].find((x) => at.dataset[x] != null), key = k && '[data-' + k + '="' + at.dataset[k] + '"]', top = roll().scrollTop; paint();
   store();
   const back = key && document.querySelector(key); if (back) back.focus({ preventScroll: true }); if (wide() || keep) roll().scrollTo({ top: keep ? top : 0, behavior: 'instant' });
+  if (!keep) { lastY = 0; top2.classList.remove('small'); } topFits();
+}
+function paintTree() {
+  const root = isView(fn) ? fn : (C.trail(d, fn)[0] || {}).id, views = (l) => l.filter((v) => v === '*' || v === fn || count(v)).map((v) => page(v, VIEWS[v], v === fn));
+  document.querySelectorAll('[data-side]').forEach((b) => { const on = b.dataset.side === side; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on) $('tree').setAttribute('aria-labelledby', b.id); });
+  $('tree').innerHTML = side === 'status' ? pages(views(STATUS)) : pages(views(['']).concat(C.kids(d, '').map((f) => page(f.id, f.name, f.id === root)))) + (d.functions.length ? '' : '<p class="hint">Functions appear by themselves, from the names in Figma.</p>') + '<button id="new">+ New function</button>';
 }
 function paint() {
   if (!isView(fn) && !d.functions.some((f) => f.id === fn)) fn = '*';   /* renamed in Figma, or removed on another computer */
-  const root = isView(fn) ? fn : (C.trail(d, fn)[0] || {}).id;
-  $('tree').innerHTML = pages(Object.keys(VIEWS).filter((v) => v === '*' || v === fn || count(v)).map((v) => page(v, VIEWS[v], v === fn))) + '<div class="heading"><h2>Functions</h2><button id="new">+ New</button></div>' + (pages(C.kids(d, '').map((f) => page(f.id, f.name, f.id === root))) || '<p class="hint">They appear by themselves, from the names in Figma.</p>');
+  paintTree(); $('fileName').textContent = d.file || 'Figma file';
   const list = shown(), q = query(), name = nameOf(fn), up = C.trail(d, fn).slice(0, -1); if (!list.some((t) => t.id === open)) open = null; if (scope === 'thread' && !open) scope = 'file'; sel = new Set([...sel].filter((id) => list.some((t) => t.id === id)));
-  if (editing === fn && !q) $('title').innerHTML = '<input class="field" id="name" aria-label="Name of the function" value="' + esc(name) + '">'; else $('title').textContent = q ? 'Found' : name; $('toTree').lastChild.textContent = above() ? C.leaf(d, above()) : 'Home'; $('toTree').classList.toggle('first', !above()); $('more').hidden = !!q || isView(fn) || !!editing;
-  const inner = q || isView(fn) ? [] : C.kids(d, fn), own = inner.length ? list.filter((t) => t.fn === fn) : list; $('pick').textContent = picking ? 'Done' : 'Select'; $('pick').hidden = q || !own.length; $('plan').hidden = q || picking || fn !== ''; $('chat').hidden = !!q || !list.length;
+  $('title').textContent = q ? 'Found' : name; $('toTree').title = 'Back to ' + (above() ? C.leaf(d, above()) : home(fn) === 'status' ? 'Status' : 'Functions'); $('toTree').setAttribute('aria-label', $('toTree').title); $('above').classList.remove('open'); $('above').innerHTML = q || isView(fn) ? '' : crumbs(up); $('toTree').classList.toggle('first', !above()); $('more').hidden = !!q || isView(fn);
+  const inner = q || isView(fn) ? [] : C.kids(d, fn), own = inner.length ? list.filter((t) => t.fn === fn) : list; $('pick').setAttribute('aria-pressed', picking); $('pick').title = picking ? 'Done' : 'Select threads'; $('pick').hidden = q || !own.length; $('plan').hidden = q || picking || fn !== ''; $('chat').hidden = !!q || !list.length;
   $('show').classList.toggle('set', show !== 'all'); $('scopes').hidden = !q;
   if (q) document.querySelectorAll('[data-scope]').forEach((b) => { b.hidden = b.dataset.scope === 'thread' && !open; b.setAttribute('aria-pressed', b.dataset.scope === scope); b.lastElementChild.textContent = found(b.dataset.scope).length; });
-  $('talks').innerHTML = q ? found(scope).slice(0, rows).map(result).join('') + older(found(scope).length) || '<p class="empty">No comment found' + (show === 'all' ? '.' : ' with this filter.') + '</p>' : pages(inner.map((f) => page(f.id, f.name))) + (inner.length && own.length ? '<h3>Directly in ' + esc(name) + '</h3>' : '') + newestFirst(own).slice(0, rows).map(talk).join('') + older(own.length) || '<p class="empty">' + (show !== 'all' ? 'No ' + (show === 'done' ? 'resolved' : 'open') + ' threads here.' : fn === '*' ? 'No comments yet. As soon as someone comments in Figma, it appears here.' : fn === '!' ? 'No decisions yet. A reply in Figma that starts with "Decision:" appears here.' : 'No threads here yet. Drag one onto this function.') + '</p>';
+  $('talks').innerHTML = q ? found(scope).slice(0, rows).map(result).join('') + older(found(scope).length) || '<p class="empty">No comment found' + (show === 'all' ? '.' : ' with this filter.') + '</p>' : pages(inner.map((f) => page(f.id, f.name))) + (inner.length && own.length ? '<h3>Directly in ' + esc(name) + '</h3>' : '') + newestFirst(own).slice(0, rows).map(talk).join('') + older(own.length) || '<p class="empty">' + (show !== 'all' ? 'No ' + (show === 'done' ? 'resolved' : 'open') + ' threads here.' : fn === '*' ? 'No comments yet. As soon as someone comments in Figma, it appears here.' : fn === '?' ? 'Nothing is open.' : fn === '!' ? 'No decisions yet. A reply in Figma that starts with "Decision:" appears here.' : 'No threads here yet. Drag one onto this function.') + '</p>';
   $('movebar').hidden = q || !picking || !sel.size; $('moveall').textContent = 'Move ' + sel.size + (sel.size === 1 ? ' thread' : ' threads');
   const t = d.threads.find((x) => x.id === open), more = t ? 0 : Math.max(0, list.length - much), now = t ? [t] : list.slice(0, much), s = t && C.state(t);
-  $('frame').textContent = t ? C.title(t) : name; $('status').hidden = $('move').hidden = $('reply').hidden = !t; if (t) $('reply').href = t.link; $('trail').innerHTML = crumbs(!t ? up : t.fn ? C.trail(d, t.fn) : [{ id: '', name: 'Ungrouped' }]) + (t && t.frame !== C.leaf(d, t.fn) ? '<span>· ' + esc(t.frame) + '</span>' : '');
+  $('frame').textContent = t ? C.title(t) : name; $('status').hidden = $('move').hidden = $('reply').hidden = $('share2').hidden = !t; if (t) $('reply').href = t.link; $('trail').innerHTML = crumbs(!t ? up : t.fn ? C.trail(d, t.fn) : [{ id: '', name: 'Ungrouped' }], t && t.frame !== C.leaf(d, t.fn) ? t.frame : '');
   if (t) { $('status').textContent = s.short; $('status').className = 'pill ' + s.cls; }
   $('jumps').innerHTML = C.jumps(now).replace('<p', '<div').replace('</p>', '</div>'); $('flow').innerHTML = (now.length ? C.flow(d, now, { edit: true, fn, heads: !t }) : '<p class="empty">Nothing here' + (show === 'all' ? ' yet.' : ' with this filter.') + '</p>') + (more ? '<p class="empty"><button id="later">Show later threads (' + more + ')</button></p>' : ''); if (q) $('flow').querySelectorAll('.txt').forEach((x) => { x.innerHTML = lit(x.textContent); });
   const v = ver && find(ver); $('verbar').hidden = !v; if (v) { const b = document.querySelector('[data-ver="' + ref(v.t, v.m) + '"]'); if (b) b.setAttribute('aria-pressed', 'true'); else $('verbar').hidden = true; }
@@ -76,20 +92,23 @@ const seen = (f) => { if (marks[f.key]) return marks[f.key]; let x = null; if (!
   if (!x || typeof x !== 'object') { x = { '': f.threads.flatMap(C.says).map((m) => m.utc).sort().pop() || '' }; if (f.key) marks[f.key] = x; keepSeen(f); } return (marks[f.key] = x); };
 const keepSeen = (f) => { if (!DEMO && f.key && marks[f.key]) try { localStorage.setItem(KEEP(f), JSON.stringify(marks[f.key])); } catch (e) { /* only this visit, then */ } };
 const fresh = (f, t) => C.since(f, t, seen(f)[t.id] || seen(f)[''] || '');
+/* how many threads of a file have something new: counted once, until something comes in or is read */
+const told2 = new WeakMap(), newIn = (f) => { if (!told2.has(f)) told2.set(f, f.threads.filter((t) => fresh(f, t).length).length); return told2.get(f); };
 function badges() {
   const is = new Set(d.threads.filter((t) => fits(t) && fresh(d, t).length).map((t) => t.id));
   document.querySelectorAll('[data-talk]').forEach((b) => b.classList.toggle('new', is.has(b.dataset.talk)));
   document.querySelectorAll('[data-fn]').forEach((b) => { const has = inside(b.dataset.fn), n = d.threads.filter((t) => is.has(t.id) && has(t)).length; if (n) { b.dataset.fresh = '+' + n; b.title = n + ' new'; } else { delete b.dataset.fresh; b.removeAttribute('title'); } });
+  const others = FILES.some((f) => f !== d && newIn(f)); $('file').classList.toggle('news', others); $('file').title = others ? 'New comments in another file' : '';
   document.title = (is.size ? '(' + is.size + ') ' : '') + 'DesignTrace'; point();
 }
-const frameOf = () => { const b = $('flow').getBoundingClientRect(); return wide() ? [b.top, b.bottom] : [90, innerHeight]; }, inRoom = () => wide() || document.body.dataset.view === 'room';
+const frameOf = () => { const b = $('flow').getBoundingClientRect(); return wide() ? [b.top, b.bottom] : [top2.getBoundingClientRect().bottom, innerHeight]; }, inRoom = () => wide() || document.body.dataset.view === 'room';
 const onScreen = (r) => { const b = r.getBoundingClientRect(), [top, low] = frameOf(), mid = (b.top + b.bottom) / 2; return b.height > 0 && mid > top && mid < low - 10; };
 /** A small button that leads to a new message above or below what is on the screen. */
 function point() { const r = inRoom() ? [...$('flow').querySelectorAll('.fresh')] : [], x = $('below'); x.hidden = !r.length || r.some(onScreen); if (!x.hidden) x.textContent = (r[0].getBoundingClientRect().top < frameOf()[0] ? '↑ ' : '↓ ') + (r.length === 1 ? 'New message' : r.length + ' new messages'); }
 $('below').onclick = () => { const r = $('flow').querySelector('.fresh'); if (r) flash(r); };
 /* read means: on the screen, while the person is there and moves */
 let glance = 0;
-const look = (e) => { if (glance || (e.target.closest && e.target.closest('.play'))) return; glance = setTimeout(() => { glance = 0; if (document.hidden || !inRoom()) return; const rows = [...$('flow').querySelectorAll('.fresh')].filter(onScreen); if (rows.length) { rows.forEach((r) => { const x = byRef(r.dataset.row), s = seen(d); if (x.m && x.m.utc > (s[x.t.id] || '')) s[x.t.id] = x.m.utc; r.classList.remove('fresh'); }); keepSeen(d); } badges(); }, 3000); };
+const look = (e) => { if (glance || (e.target.closest && e.target.closest('.play'))) return; glance = setTimeout(() => { glance = 0; if (document.hidden || !inRoom()) return; const rows = [...$('flow').querySelectorAll('.fresh')].filter(onScreen); if (rows.length) { rows.forEach((r) => { const x = byRef(r.dataset.row), s = seen(d); if (x.m && x.m.utc > (s[x.t.id] || '')) s[x.t.id] = x.m.utc; r.classList.remove('fresh'); }); told2.delete(d); keepSeen(d); } badges(); }, 3000); };
 ['pointermove', 'pointerdown', 'wheel', 'touchmove', 'keydown'].forEach((e) => document.addEventListener(e, look, { passive: true }));
 /** Something came in from Figma. The new row opens up in the list; the chat stays where the person is reading. */
 function arrived(list, wasLow) {
@@ -101,7 +120,7 @@ function arrived(list, wasLow) {
   setTimeout(point, 500);
   const x = said[said.length - 1] || list[list.length - 1]; if (!x) return;
   if (said.length && inRoom() && said.every((y) => y.f === d && $('flow').querySelector('[data-row="' + ref(y.t, y.m) + '"]'))) return;
-  say(!said.length ? (list.length === 1 ? 'Resolved in Figma: ' + C.title(x.t) : list.length + ' threads resolved in Figma') : said.length === 1 ? x.m.who + (x.reply ? ' replied on ' : ' commented on ') + x.t.frame : said.length + ' new comments from Figma', false,
+  say(!said.length ? (list.length === 1 ? 'Resolved in Figma: ' + C.title(x.t) : list.length + ' threads resolved in Figma') : said.length === 1 ? x.m.who + (x.reply ? ' replied on ' : ' commented on ') + x.t.frame + (x.f === d ? '' : ' in ' + x.f.file) : said.length + ' new comments from Figma', false,
     () => jump({ f: x.f, t: x.t, m: x.m || C.says(x.t).pop(), ref: ref(x.t, x.m || C.says(x.t).pop()) }));
 }
 const atEnd = () => roll().scrollHeight - roll().scrollTop - roll().clientHeight < 80;
@@ -114,13 +133,41 @@ const put = (ids, to) => { const inRoom = ids.includes(open); change((ids.length
 $('pick').onclick = () => { picking = !picking; sel.clear(); draw(true); };
 $('moveall').onclick = () => choose('Move to', null, 'Ungrouped', '', (to) => put([...sel], to));
 $('move').onclick = () => choose('Move to', d.threads.find((t) => t.id === open).fn, 'Ungrouped', '', (to) => put([open], to)); $('away').onclick = () => $('place').close();
-const climb = (e) => { const b = e.target.closest('[data-crumb]'); if (b) go(b.dataset.crumb, -1); }; $('trail').onclick = climb;
-$('talks').onclick = (e) => { if (e.target.id === 'older') { rows += 300; draw(true); return; } const p = e.target.closest('[data-fn]'); if (p) { go(p.dataset.fn, 1); return; } const r = e.target.closest('[data-hit]'); if (r) { jump(found(scope)[+r.dataset.hit]); return; } const b = e.target.closest('[data-talk]'); if (!b) return; const id = b.dataset.talk; if (!picking && (e.ctrlKey || e.metaKey)) { picking = true; if (open) sel.add(open); } if (picking) { sel.has(id) ? sel.delete(id) : sel.add(id); draw(true); } else { left = scrollY; open = id; ver = null; if (!$('see').hidden) $('toast').hidden = true; draw(); view('room'); if (!wide()) slide(1); } };
+const climb = (e) => { const b = e.target.closest('[data-crumb]'); if (b) go(b.dataset.crumb, -1); }; $('trail').onclick = $('above').onclick = climb;
+$('talks').onclick = (e) => { if (pen(e)) return; if (e.target.id === 'older') { rows += 300; draw(true); return; } const p = e.target.closest('[data-fn]'); if (p) { go(p.dataset.fn, 1); return; } const r = e.target.closest('[data-hit]'); if (r) { jump(found(scope)[+r.dataset.hit]); return; } const b = e.target.closest('[data-talk]'); if (!b) return; const id = b.dataset.talk; if (!picking && (e.ctrlKey || e.metaKey)) { picking = true; if (open) sel.add(open); } if (picking) { sel.has(id) ? sel.delete(id) : sel.add(id); draw(true); } else { left = scrollY; open = id; ver = null; if (!$('see').hidden) $('toast').hidden = true; draw(); view('room'); if (!wide()) slide(1); } };
 const all = () => { much = 40; open = null; ver = null; draw(); }; $('chat').onclick = () => { all(); view('room'); };
 
-const jump = (h) => { if (!h) return; hit = h; if (d !== h.f) use(h.f); fn = h.t.fn; open = h.t.id; ver = null; picking = false; draw(); view('room'); const el = h.m.kind === 'version' ? document.getElementById('ver-' + h.ref) : h.old ? document.getElementById('first-' + h.ref) : [...$('flow').querySelectorAll('[data-row="' + h.ref + '"]')].pop(); if (el) flash(el); };
-const use = (f) => { d = f; $('file').value = f.key; fn = '*'; much = 40; open = ver = past = null; sel.clear(); $('toast').hidden = true; };
-$('file').onchange = (e) => { use(FILES.find((f) => f.key === e.target.value)); hit = null; $('find').value = ''; draw(); view('tree'); };
+const jump = (h) => { if (!h) return; hit = h; if (d !== h.f) use(h.f); fn = h.t.fn; side = home(fn); open = h.t.id; ver = null; picking = false; draw(); view('room'); const el = h.m.kind === 'version' ? document.getElementById('ver-' + h.ref) : h.old ? document.getElementById('first-' + h.ref) : [...$('flow').querySelectorAll('[data-row="' + h.ref + '"]')].pop(); if (el) flash(el); };
+const use = (f) => { d = f; fn = '*'; much = 40; open = ver = past = null; sel.clear(); $('toast').hidden = true; };
+/* the two tabs */
+const turn2 = (to) => { side = to; paintTree(); badges(); };
+$('sides').onclick = (e) => { const b = e.target.closest('[data-side]'); if (b) turn2(b.dataset.side); };
+$('sides').onkeydown = (e) => { if (!/^Arrow(Left|Right)$/.test(e.key)) return; e.preventDefault(); turn2(side === 'status' ? 'fns' : 'status'); document.querySelector('[data-side=' + side + ']').focus(); };
+
+/* which Figma file: the folders of Figma, opened and closed, with a search above them. The files used last are on top */
+const when2 = new WeakMap(), latest = (f) => { if (!when2.has(f)) when2.set(f, f.threads.reduce((a, t) => { const n = C.newest(t); return n > a ? n : a; }, '')); return when2.get(f); };
+let folds = {}; try { folds = (!DEMO && JSON.parse(localStorage.getItem('designtrace-folders'))) || {}; } catch (e) { /* then as at first */ }
+const unfolded = (name, list) => (Object.prototype.hasOwnProperty.call(folds, name) ? folds[name] : FILES.length < 7 || list.includes(d));
+function shelf() {
+  const w = $('seekFile').value.toLowerCase().split(/\s+/).filter(Boolean), by = new Map(), last = (l) => l.reduce((a, f) => (latest(f) > a ? latest(f) : a), ''), down = (a, b) => (a < b ? 1 : a > b ? -1 : 0);
+  FILES.filter((f) => { const s = (f.file + ' ' + (f.folder || '')).toLowerCase(); return w.every((x) => s.includes(x)); }).sort((a, b) => down(latest(a), latest(b))).forEach((f) => { const k = f.folder || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(f); });
+  const badge = (n) => (n ? '<em>+' + n + '</em>' : ''), bad = (f) => { const s = S && S.files.find((x) => x.key === f.key); return s && s.problem; };
+  const row = (f, level) => '<button role="treeitem" tabindex="-1" aria-level="' + level + '" aria-selected="' + (f === d) + '" data-file="' + f.key + '"><svg viewBox="0 0 20 20" aria-hidden="true">' + (f === d ? '<path d="M4 10.5l4 4 8-9"/>' : '') + '</svg><span>' + esc(f.file) + '</span>' + badge(newIn(f)) + '<small' + (bad(f) ? ' class="bad">Problem' : '>' + (latest(f) ? C.day(latest(f)) : '')) + '</small></button>';
+  const names = [...by.keys()].filter(Boolean).sort((a, b) => down(last(by.get(a)), last(by.get(b))));
+  $('shelf').innerHTML = names.map((n) => { const l = by.get(n), is = !!w.length || unfolded(n, l); return '<button role="treeitem" tabindex="-1" aria-level="1" aria-expanded="' + is + '" data-folder="' + esc(n) + '"><svg class="chev" viewBox="0 0 10 20" aria-hidden="true"><path d="M2 5l5 5-5 5"/></svg><svg class="dir" viewBox="0 0 20 20" aria-hidden="true">' + ICON.f + '</svg><span>' + esc(n) + '</span>' + (is ? '' : badge(l.reduce((a, f) => a + newIn(f), 0))) + '<small>' + l.length + '</small></button>' + (is ? l.map((f) => row(f, 2)).join('') : ''); }).join('') + (by.get('') || []).map((f) => row(f, 1)).join('') || '<p class="empty">No file with this name.</p>';
+  const first = $('shelf').querySelector('[aria-selected=true]') || $('shelf').querySelector('button'); if (first) first.tabIndex = 0;
+  $('noFolders').hidden = !(S && S.noFolders);
+}
+$('file').onclick = () => { const p = $('finder'), at = $('file').getBoundingClientRect(); $('seekFile').value = ''; shelf(); p.showPopover(); const left = wide() ? at.left : 12; p.style.left = left + 'px'; p.style.top = at.bottom + 8 + 'px'; p.style.maxHeight = innerHeight - at.bottom - 24 + 'px'; if (matchMedia('(hover: hover)').matches) $('seekFile').focus(); const on = $('shelf').querySelector('[aria-selected=true]'); if (on) on.scrollIntoView({ block: 'nearest' }); };
+$('finder').addEventListener('toggle', (e) => $('file').setAttribute('aria-expanded', e.newState === 'open'));
+const fold = (b, to) => { const n = b.dataset.folder; folds[n] = to; if (!DEMO) try { localStorage.setItem('designtrace-folders', JSON.stringify(folds)); } catch (e) { /* only this visit, then */ } shelf(); const back = [...$('shelf').querySelectorAll('[data-folder]')].find((x) => x.dataset.folder === n); if (back) back.focus({ preventScroll: true }); };
+const pickFile = (k) => { const f = FILES.find((x) => x.key === k); $('finder').hidePopover(); if (!f) return; use(f); hit = null; $('find').value = ''; draw(); view('tree'); };
+$('shelf').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.file) pickFile(b.dataset.file); else if (!$('seekFile').value.trim()) fold(b, b.getAttribute('aria-expanded') !== 'true'); };
+$('shelf').onkeydown = (e) => { const all = [...$('shelf').querySelectorAll('button')], b = e.target.closest('button'), i = all.indexOf(b), is = b && b.getAttribute('aria-expanded'), free = !$('seekFile').value.trim(), to = (x) => { if (x) x.focus(); };
+  if (e.key === 'ArrowDown') to(all[i + 1]); else if (e.key === 'ArrowUp') to(all[i - 1] || $('seekFile')); else if (e.key === 'Home') to(all[0]); else if (e.key === 'End') to(all[all.length - 1]);
+  else if (e.key === 'ArrowRight') { if (is === 'false' && free) fold(b, true); else if (is) to(all[i + 1]); } else if (e.key === 'ArrowLeft') { if (is === 'true' && free) fold(b, false); else if (!is) to(all.slice(0, i).reverse().find((x) => x.dataset.folder != null)); } else return; e.preventDefault(); };
+$('seekFile').oninput = shelf; $('seekFile').onkeydown = (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); const b = $('shelf').querySelector('button'); if (b) b.focus(); } else if (e.key === 'Enter') { const b = $('shelf').querySelector('[data-file]'); if (b && e.target.value.trim()) pickFile(b.dataset.file); } };
+$('addFile').onclick = () => { $('finder').hidePopover(); prefs(); $('link2').focus(); };
 $('show').onchange = (e) => { show = e.target.value; ver = null; draw(); };
 $('scopes').onclick = (e) => { const b = e.target.closest('[data-scope]'); if (b) { scope = b.dataset.scope; draw(true); } };
 
@@ -137,14 +184,25 @@ $('noIdeas').onclick = () => $('ideas').close();
 $('useIdeas').onclick = () => { const use = ideas.map((g, i) => ({ ...g, names: N.names(document.querySelector('[data-name="' + i + '"]').value), on: document.querySelector('[data-use="' + i + '"]').checked })).filter((g) => g.on && g.names.length), n = use.reduce((a, g) => a + g.threads.length, 0); $('ideas').close(); if (n) change('Sorted ' + n + (n === 1 ? ' thread' : ' threads'), () => N.apply(d, use, newId)); };
 
 /* the tree */
-function add(parent) { const f = { id: newId(), name: 'New function', parent }; d.functions.push(f); fn = f.id; rename(); }
+/** One small window for every name: of a new function (id null, inside parent) or of one that is there. */
+function naming(id, parent) {
+  const f = id && d.functions.find((x) => x.id === id); if (id && !f) return;
+  $('nt').textContent = id ? 'Rename function' : parent ? 'New function inside ' + C.leaf(d, parent) : 'New function'; $('name').value = f ? f.name : ''; $('naming').showModal(); $('name').focus(); $('name').select();
+  $('nameForm').onsubmit = (e) => { e.preventDefault(); const n = $('name').value.trim(); if (!n) return; $('naming').close();
+    if (!id) { change('Made ' + n, () => { const x = { id: newId(), name: n, parent }; d.functions.push(x); fn = x.id; side = 'fns'; open = null; $('find').value = ''; }); view('list'); return; }
+    const g = d.functions.find((x) => x.id === id); if (g && g.name !== n) change('Renamed to ' + n, () => { g.name = n; }); else draw(true); };
+}
+$('noName').onclick = () => $('naming').close(); $('naming').onclose = () => document.querySelectorAll('.slip').forEach((x) => { if (x.scrollLeft) x.scrollTo({ left: 0, behavior: 'smooth' }); });
+/* a row of a function slides to the left and shows a pen, one row at a time. With a mouse the pen shows by itself */
+const pen = (e) => { const b = e.target.closest('[data-pen]'); if (b) naming(b.dataset.pen); return !!b; };
+document.addEventListener('scroll', (e) => { const r = e.target; if (r.classList && r.classList.contains('slip') && r.scrollLeft > 8) document.querySelectorAll('.slip').forEach((x) => { if (x !== r && x.scrollLeft) x.scrollTo({ left: 0, behavior: 'smooth' }); }); }, { capture: true, passive: true });
 function rename() { const id = editing = fn; $('find').value = ''; open = null; draw(); view('list'); const i = $('name'); i.focus(); i.select(); let over = false; const end = (keep) => { if (over) return; over = true; const f = d.functions.find((x) => x.id === id); if (f && keep && i.value.trim()) f.name = i.value.trim(); editing = null; draw(); }; i.onclick = (e) => e.stopPropagation(); i.onblur = () => setTimeout(() => end(true)); i.onkeydown = (e) => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); }; }
 const nest = (id, to) => change(to ? 'Now inside ' + C.leaf(d, to) : 'Now at the top level', () => { d.functions.find((f) => f.id === id).parent = to; });
-const DO = { sub: () => add(fn), ren: () => rename(), into: () => choose('Put ' + C.leaf(d, fn) + ' inside', d.functions.find((f) => f.id === fn).parent, 'Top level', fn, (to) => nest(fn, to)),
+const DO = { sub: () => naming(null, fn), ren: () => naming(fn), into: () => choose('Put ' + C.leaf(d, fn) + ' inside', d.functions.find((f) => f.id === fn).parent, 'Top level', fn, (to) => nest(fn, to)),
   del: () => change('Removed. Its threads moved one level up.', () => { const f = d.functions.find((x) => x.id === fn); d.threads.forEach((t) => { if (t.fn === fn) { t.fn = f.parent; t.auto = false; } }); d.functions.forEach((x) => { if (x.parent === fn) x.parent = f.parent; }); d.functions.splice(d.functions.indexOf(f), 1); fn = f.parent || '*'; if (!f.parent) view('tree'); }) };
 $('menu').onclick = (e) => { const b = e.target.closest('[data-do]'); if (b) { $('menu').hidePopover(); if (d.functions.some((f) => f.id === fn)) DO[b.dataset.do](); } };
 $('more').onclick = () => { const m = $('menu'), at = $('more').getBoundingClientRect(); m.firstChild.textContent = C.leaf(d, fn); m.showPopover(); m.style.left = Math.max(10, Math.min(at.left, innerWidth - m.offsetWidth - 10)) + 'px'; m.style.top = Math.max(10, Math.min(at.bottom + 4, innerHeight - m.offsetHeight - 10)) + 'px'; };
-$('tree').onclick = (e) => { if (e.target.closest('#new')) { add(''); return; } const b = e.target.closest('[data-fn]'); if (b) { $('find').value = ''; go(b.dataset.fn, 1); } };
+$('tree').onclick = (e) => { if (pen(e)) return; if (e.target.closest('#new')) { naming(null, ''); return; } const b = e.target.closest('[data-fn]'); if (b) { $('find').value = ''; go(b.dataset.fn, 1); } };
 $('find').oninput = () => { hit = null; rows = 150; draw(true); view('list'); }; $('find').onkeydown = (e) => { if (e.key === 'Enter') jump(found(scope)[0]); }; $('toTree').onclick = () => { if (query()) { $('find').value = ''; draw(); view('tree'); } else if (above()) go(above(), -1); else { view('tree'); slide(-1); } }; $('toList').onclick = () => { view('list'); scrollTo({ top: left, behavior: 'instant' }); slide(-1); };
 
 /* versions: rename, remove, drag above another message */
@@ -209,7 +267,7 @@ document.addEventListener('pointerup', () => release(true)); document.addEventLi
 $('reply').onclick = (e) => { if (DEMO) { e.preventDefault(); say('In the real app this opens the comment at its place in Figma.'); } };
 
 /* dragging threads and functions onto the tree */
-document.addEventListener('dragstart', (e) => { const b = e.target.closest && e.target.closest('[data-talk],[data-fn]'); drag = !b ? null : b.dataset.talk ? { talks: sel.has(b.dataset.talk) ? [...sel] : [b.dataset.talk] } : { fn: b.dataset.fn }; if (drag) e.dataTransfer.setData('text/plain', 'x'); });
+document.addEventListener('dragstart', (e) => { const b = e.target.closest && e.target.closest('[data-talk],[data-fn]'); drag = !b ? null : b.dataset.talk ? { talks: sel.has(b.dataset.talk) ? [...sel] : [b.dataset.talk] } : { fn: b.dataset.fn }; if (drag) e.dataTransfer.setData('text/plain', 'x'); if (drag && drag.talks && wide() && side !== 'fns') setTimeout(() => { if (drag) turn2('fns'); }); });
 const clear = () => { document.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop')); document.querySelectorAll('.slot').forEach((x) => x.remove()); };
 const target = (e) => { if (!drag) return null; const f = e.target.closest('[data-fn]');
   if (!f || (isView(f.dataset.fn) && f.dataset.fn)) return null; const to = f.dataset.fn; if (drag.talks) return { el: f, cls: 'drop', go: () => put(drag.talks, to) };
@@ -218,7 +276,7 @@ document.addEventListener('dragover', (e) => { clear(); const x = target(e); if 
 document.addEventListener('drop', (e) => { clear(); const x = target(e); if (x) { e.preventDefault(); x.go(); } });
 document.addEventListener('dragend', () => { clear(); drag = null; });
 
-$('share').onclick = () => { const t = d.threads.find((x) => x.id === open); $('s1').textContent = t ? 'This thread: ' + C.title(t) : 'One thread (open it first)'; $('s2').textContent = isView(fn) && fn ? 'One function (choose it first)' : fn === '' ? 'Everything in Ungrouped' : 'This function: ' + nameOf(fn); const r = document.querySelectorAll('[name=what]'); r[0].disabled = !t; r[1].disabled = isView(fn) && fn !== ''; (t ? r[0] : r[1].disabled ? r[2] : r[1]).checked = true; holds(); $('dlg').showModal(); };
+$('share2').onclick = $('share').onclick = () => { const t = d.threads.find((x) => x.id === open); $('s1').textContent = t ? 'This thread: ' + C.title(t) : 'One thread (open it first)'; $('s2').textContent = isView(fn) && fn ? 'One function (choose it first)' : fn === '' ? 'Everything in Ungrouped' : 'This function: ' + nameOf(fn); const r = document.querySelectorAll('[name=what]'); r[0].disabled = !t; r[1].disabled = isView(fn) && fn !== ''; (t ? r[0] : r[1].disabled ? r[2] : r[1]).checked = true; holds(); $('dlg').showModal(); };
 /** What will leave this computer, before it does. */
 const chosen = () => { const w = document.querySelector('[name=what]:checked').value; return w === 'thread' ? { thread: open } : w === 'fn' ? { fn } : 'all'; };
 const holds = () => { const l = C.pick(d, chosen()), m = l.flatMap(C.says), p = new Set(m.map((x) => x.who)).size; $('holds').textContent = 'It will hold ' + m.length + (m.length === 1 ? ' comment' : ' comments') + ' from ' + p + (p === 1 ? ' person' : ' people') + ', with earlier texts and versions.'; };
@@ -238,6 +296,7 @@ $('make').onclick = () => { const pick = document.querySelector('[name=what]:che
 /* ---------- only in the app: loading, saving, set-up and settings ---------- */
 let S = null, queue = Promise.resolve(), busy = 0, lost = false;
 const call = async (p, body) => {
+  if (DEMO) throw new Error('This is only a demo, so nothing was changed.');
   const res = await fetch(p + (p.includes('?') ? '&' : '?') + 'k=' + DT.key, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), x = await res.json();
   if (x.error) throw new Error(x.error);
   return x;
@@ -251,10 +310,11 @@ function store() {
   queue = queue.then(() => call('/api/edit', { file: f.key, patch })).then((x) => { if (x.was === f.rev) f.rev = x.rev; }, (e) => { f.rev = ''; say(e instanceof TypeError ? 'Not saved: DesignTrace is not running. Open it again.' : e.message); }).then(() => { busy--; });
 }
 /** Nothing is redrawn while the person is in the middle of something. */
-const calm = () => !busy && !editing && !lift && !drag && !press && $('dim').hidden && $('vote').hidden && !$('menu').matches(':popover-open') && !$('dlg').open && !$('place').open && !$('ideas').open;
+const calm = () => !busy && !lift && !drag && !press && $('dim').hidden && $('vote').hidden && !$('menu').matches(':popover-open') && !$('dlg').open && !$('place').open && !$('ideas').open && !$('naming').open && !$('finder').matches(':popover-open');
 let line = Promise.resolve();
 const pull = (first) => (line = line.then(() => load(first)));
 async function load(first) {
+  if (DEMO) return;
   let fresh;
   try { fresh = await call('/api/state'); } catch (e) { lost = true; live(); return; }
   lost = false; S = fresh;
@@ -263,7 +323,7 @@ async function load(first) {
   let redraw = first; const news = [], low = atEnd();
   for (const f of S.files) {
     const i = FILES.findIndex((x) => x.key === f.key), had = FILES[i];
-    if ((had && had.rev === f.rev) || !f.rev || !calm()) continue;
+    if ((had && had.rev === f.rev && had.me === S.me) || !f.rev || !calm()) continue;
     let got; try { got = await call('/api/data?file=' + f.key); } catch (e) { continue; }
     if (!calm()) continue;
     got.base = C.sortOf(got); got.file = f.name;
@@ -274,14 +334,12 @@ async function load(first) {
   const order = S.files.map((f) => f.key), gone = FILES.filter((f) => !order.includes(f.key));
   if (gone.length) { FILES = FILES.filter((f) => !gone.includes(f)); redraw = true; if (gone.includes(d)) use(FILES[0] || { key: '', file: '', me: '', functions: [], threads: [] }); }
   FILES.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-  const names = FILES.map((f) => '<option value="' + f.key + '">' + esc(f.file) + '</option>').join('');
-  if ($('file').dataset.names !== names) { $('file').innerHTML = $('file').dataset.names = names; $('file').value = d.key; }
   if (redraw && calm()) draw(!first);
   if (news.length) arrived(news, low);
   live();
 }
 const when = (utc) => { const x = C.local(utc), t = C.local(Date.now()); return x.slice(0, 10) === t.slice(0, 10) ? C.clock(x) : C.day(x) + ' ' + C.clock(x); };
-/** The line under the file name: is it on, and is it well? */
+/** The line under the file name. It is only there when something needs attention: that everything is fine is under Settings. */
 function live() {
   const f = S && S.files.find((x) => x.key === d.key), b = $('live'); let text = '', bad = false;
   if (lost) { text = 'DesignTrace is not running. Open it again.'; bad = true; }
@@ -289,9 +347,8 @@ function live() {
   else if (!S.figma) { text = 'Figma is not connected. See Settings.'; bad = true; }
   else if (S.paused) text = 'Off. Nothing is recorded.';
   else if (f && !f.recording) text = 'Not recorded on this computer';
-  else if (f && f.at) text = 'On, checked ' + when(f.at);
-  else text = 'Checking Figma…';
-  b.textContent = text; b.title = text; b.classList.toggle('bad', bad);
+  else if (!f || !f.at) text = 'Checking Figma…';
+  b.textContent = text; b.title = text; b.hidden = !text; b.classList.toggle('bad', bad);
   if ($('settings').open) settings();
 }
 
@@ -308,21 +365,24 @@ const submit = async (b, msg, p, body, after) => {
 };
 const goTo = (k) => { const f = FILES.find((x) => x.key === k); if (f) { use(f); draw(); view('tree'); } };
 document.querySelectorAll('[data-token]').forEach((form) => { form.onsubmit = (e) => { e.preventDefault(); const i = form.querySelector('input'), m = form.dataset.token; submit(form.querySelector('button'), m, '/api/token', { token: i.value }, () => { i.value = ''; $(m).textContent = 'Saved on this computer.'; $(m).className = 'msg ok'; if (!$('setup').hidden) $('link1').focus(); }); }; });
-document.querySelectorAll('[data-link]').forEach((form) => { form.onsubmit = (e) => { e.preventDefault(); const i = form.querySelector('input'), m = form.dataset.link; submit(form.querySelector('button'), m, '/api/add', { link: i.value }, (x) => { i.value = ''; goTo(x.key); if ($('settings').open) { $(m).textContent = x.had ? 'This file is already recorded.' : 'Added.'; $(m).className = 'msg ok'; } }); }; });
+document.querySelectorAll('[data-link]').forEach((form) => { form.onsubmit = (e) => { e.preventDefault(); const i = form.querySelector('input'), m = form.dataset.link; submit(form.querySelector('button'), m, '/api/add', { link: i.value }, (x) => { i.value = ''; goTo(x.key); if (!$('settings').open) return; const failed = (x.failed || []).length;
+  $(m).textContent = x.added != null ? 'Added ' + x.added + (x.added === 1 ? ' file.' : ' files.') + (x.had ? ' ' + x.had + ' already there.' : '') + (failed ? ' Not added: ' + x.failed.join(' ') : '') : x.had ? 'This file is already recorded.' : 'Added.'; $(m).className = failed ? 'msg bad' : 'msg ok'; }); }; });
 
 /* settings */
 const fill = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
 function settings() {
-  $('power').checked = !S.paused; $('powerText').textContent = S.paused ? 'Recording is off' : 'Recording is on'; $('syncNow').hidden = S.paused;
-  $('files').innerHTML = S.files.map((f) => '<div class="row"><span class="grow"><span class="name">' + esc(f.name) + '</span><small' + (f.problem ? ' class="bad"' : '') + '>' + esc(f.problem || f.threads + (f.threads === 1 ? ' thread, ' : ' threads, ') + f.open + ' open' + (f.at ? '. Checked ' + when(f.at) + (f.summary ? ': ' + f.summary : '') : '')) + '</small></span>' + (f.recording ? '<button data-stop="' + f.key + '">Stop recording</button>' : '<span class="pill">From the shared folder</span>') + '</div>').join('');
+  $('power').checked = !S.paused; { const at = S.files.map((f) => f.at || '').sort().pop(); $('powerText').textContent = S.paused ? 'Recording is off' : 'Recording is on' + (at ? ', checked ' + when(at) : ''); } $('syncNow').hidden = S.paused;
+  $('files').innerHTML = S.files.map((f) => '<div class="row"><span class="grow"><span class="name">' + esc(f.name) + '</span><small' + (f.problem ? ' class="bad"' : '') + '>' + esc(f.problem || (x => (x && x.folder ? x.folder + ' · ' : ''))(FILES.find((x) => x.key === f.key)) + f.threads + (f.threads === 1 ? ' comment, ' : ' comments, ') + f.open + ' open') + '</small></span>' + (f.recording ? '<button data-stop="' + f.key + '" aria-label="Stop recording ' + esc(f.name) + '">Stop</button>' : '<span class="pill">From the shared folder</span>') + '</div>').join('');
   const names = [...new Set(FILES.flatMap((f) => f.threads.flatMap((t) => C.says(t).map((m) => m.who))).concat(S.me || []))].sort(), html = '<option value="">Choose your name</option>' + names.map((n) => '<option>' + esc(n) + '</option>').join('');
   if ($('me').dataset.names !== html) $('me').innerHTML = $('me').dataset.names = html; fill('me', S.me);
   $('voting').checked = S.voting; fill('every', String(S.interval)); $('path').textContent = S.record; $('pickDir').hidden = !S.canPick; $('ownDir').hidden = !S.ownFolder;
   $('loginRow').hidden = S.startAtLogin == null; $('login').checked = !!S.startAtLogin; $('forget').hidden = !S.figma; $('ver').textContent = 'DesignTrace ' + S.version;
 }
-const set = async (body, id) => { try { await call('/api/settings', body); } catch (e) { say(e.message); } await pull(); };
-if (!DEMO) {
-  $('live').onclick = $('gear').onclick = $('gear1').onclick = () => { if (!S) return; settings(); $('settings').showModal(); };
+const prefs = () => { if (!S) return; settings(); $('settings').showModal(); };
+const set = async (body, id) => { if (DEMO) { Object.assign(S, body, body.paused == null ? {} : { paused: body.paused }); settings(); return; } try { await call('/api/settings', body); } catch (e) { say(e.message); } await pull(); };
+{
+  const only = () => { if (DEMO) $('ver').textContent = 'This is only a demo, so nothing was saved or stopped.'; return DEMO; };
+  $('gear').onclick = prefs; if ($('gear1')) $('gear1').onclick = prefs;
   $('closeSettings').onclick = () => $('settings').close();
   $('power').onchange = (e) => set({ paused: !e.target.checked }); $('me').onchange = (e) => set({ me: e.target.value }); $('voting').onchange = (e) => set({ voting: e.target.checked });
   $('every').onchange = (e) => set({ interval: +e.target.value }); $('login').onchange = (e) => set({ startAtLogin: e.target.checked });
@@ -332,8 +392,8 @@ if (!DEMO) {
   $('dirForm').onsubmit = (e) => { e.preventDefault(); submit($('dirForm').querySelector('button'), 'mDir', '/api/folder', { path: $('dir').value }, () => { $('dir').value = ''; moved(); }); };
   $('forget').onclick = (e) => submit(e.target, 'mTok', '/api/disconnect', {}, () => { $('mTok').textContent = 'Removed. Also delete it in Figma, under Settings > Security.'; $('mTok').className = 'msg ok'; });
   $('plan2').onclick = () => { $('settings').close(); sortWithAi(); };
-  $('export').onclick = () => fetchFile('/export?file=' + d.key);
-  $('quit').onclick = async () => { try { await call('/api/quit', {}); } catch (e) { /* already gone */ } document.body.innerHTML = '<p class="bye">DesignTrace has stopped. Nothing is recorded until you open it again. You can close this window.</p>'; clearInterval(beat); };
+  $('export').onclick = () => only() || fetchFile('/export?file=' + d.key);
+  $('quit').onclick = async () => { if (only()) return; try { await call('/api/quit', {}); } catch (e) { /* already gone */ } document.body.innerHTML = '<p class="bye">DesignTrace has stopped. Nothing is recorded until you open it again. You can close this window.</p>'; clearInterval(beat); };
   $('votesOn').onclick = async () => { $('ask').close(); await set({ voting: true }); if (asked) cast(asked[0], asked[1]); }; $('votesOff').onclick = () => $('ask').close();
 }
 const moved = () => { $('mDir').textContent = 'Now saved here. The old folder was left as it was.'; $('mDir').className = 'msg ok'; };
@@ -352,9 +412,11 @@ const beat = DEMO ? 0 : setInterval(() => { if (!document.hidden) pull(); }, 400
 if (DEMO) {
   let turn = 0; const steps = DT.steps, tell2 = () => { $('stepText').textContent = turn ? steps[turn - 1].tell : 'In the app this happens by itself. Here, press the button.'; $('step').textContent = turn === steps.length ? 'Start again' : steps[turn].button; };
   $('step').onclick = () => { if (turn === steps.length) { location.reload(); return; } if (!calm()) return;
-    const had = FILES[0], got = JSON.parse(JSON.stringify(had)), x = steps[turn++], low = atEnd(); (x.functions || []).forEach((f) => got.functions.push(f)); if (x.thread) got.threads.push(JSON.parse(JSON.stringify(x.thread)));
+    const x = steps[turn++], at = Math.max(0, FILES.findIndex((f) => f.key === x.file)), had = FILES[at], got = JSON.parse(JSON.stringify(had)), low = atEnd(); (x.functions || []).forEach((f) => got.functions.push(f)); if (x.thread) got.threads.push(JSON.parse(JSON.stringify(x.thread)));
     const t = got.threads.find((y) => y.id === x.on); if (x.say) t.items.push({ ...x.say }); if (x.resolved) t.resolved = x.resolved;
-    FILES[0] = got; if (d === had) d = got; draw(true); arrived(C.arrivals(had, got).map((y) => ({ ...y, f: got })), low); tell2(); };
+    FILES[at] = got; if (d === had) d = got; draw(true); arrived(C.arrivals(had, got).map((y) => ({ ...y, f: got })), low); tell2(); };
+  const now = new Date().toISOString();
+  S = { files: FILES.map((f) => ({ key: f.key, name: f.file, recording: true, threads: f.threads.length, open: f.threads.filter((t) => !t.resolved).length, at: now, summary: 'Nothing new' })), figma: true, paused: false, me: 'Dee', voting: true, interval: 5, record: '~/.designtrace/record', canPick: true, ownFolder: false, startAtLogin: true, version: DT.version };
   FILES.forEach(seen); draw(); tell2();
 } else { document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); }); pull(true); }
 }

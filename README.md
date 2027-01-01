@@ -51,7 +51,7 @@ or `DesignTrace.command` (Mac), or run `node cli/designtrace.js`. There is no
 
 ## Set it up, once
 
-1. **Connect Figma.** In Figma: **Settings > Security > Generate new token**. Tick `file_comments:read` and `file_content:read`, nothing else, and paste the token in the app. With these two ticks it can read and cannot change anything.
+1. **Connect Figma.** In Figma: **Settings > Security > Generate new token**. Tick `file_comments:read`, `file_content:read` and `file_metadata:read`, nothing else, and paste the token in the app. With these three ticks it can read and cannot change anything.
 2. **Add a Figma file.** Paste its link.
 
 That is all. DesignTrace looks at Figma every 5 minutes while it is open. After
@@ -67,8 +67,16 @@ nothing either, the thread is under **Ungrouped**: nothing is lost, and you do n
 have to do anything about it. Give the artboard a name in Figma and press
 **Check Figma now** in Settings, and it moves.
 
-**You can correct it, if you want.** Drag a thread or a function somewhere else,
-or rename a function in its ⋯ menu. What you sorted by hand stays that way.
+**You can correct it, if you want.** Rename a function with its pen: on a phone slide
+the row to the left, with a mouse point at it. Move a thread with the folder icon at
+its top. What you sorted by hand stays that way.
+
+**Two ways to look.** **Status** lists all comments, and those that are open, hold a
+decision or are resolved. **Functions** lists the same comments by what they are about.
+
+**Many files.** Press the name of the file at the top: your files are there in their
+Figma folders, the latest on top, with a search above them. A pink dot says that
+another file has new comments. Under **Add a Figma file** you can paste many links at once.
 
 **Read it top down.** Each thread shows the conversation with its replies, votes
 and state, and links back to its place in Figma. **Add a version** puts v1, v2,

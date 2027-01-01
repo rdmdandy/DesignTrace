@@ -83,7 +83,7 @@ could be a spreadsheet formula as text.
   account can read it. It is not encrypted, the same as with other command-line
   tools. **Settings > Remove the token from this computer** deletes it.
 - It is never written to the record, the log, a shared file or an export.
-- Give it only `file_comments:read` and `file_content:read`, and set an expiry.
+- Give it only `file_comments:read`, `file_content:read` and `file_metadata:read`, and set an expiry.
 - A Figma token is not limited to one file: it can read every file your account
   can open. DesignTrace only asks for the files you add.
 

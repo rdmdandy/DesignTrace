@@ -90,7 +90,7 @@ class Record {
     this.check();
     const stamp = this.stamp(key), had = this.cache[key];
     if (had && had.stamp === stamp) return had;
-    let names = [], name = '', unread = 0;
+    let names = [], name = '', folder = '', unread = 0;
     try { names = fs.readdirSync(this.dir(key)).sort(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     const comments = new Map(), sorted = new Map(), log = [], places = {};
     names.forEach((n) => {
@@ -100,6 +100,7 @@ class Record {
       try { v = parse(path.join(this.dir(key), n)); } catch (e) { unread++; return; }
       if (kind[1] === 'figma') {
         if (typeof v.name === 'string' && (!name || n === 'figma-' + this.device + '.json')) name = v.name;
+        if (typeof v.folder === 'string' && v.folder && (!folder || n === 'figma-' + this.device + '.json')) folder = v.folder;
         Object.entries(v.places || {}).forEach(([id, p]) => { if (/^[A-Za-z0-9:;-]{1,200}$/.test(id) && p && typeof p === 'object' && (!places[id] || places[id].gone || !N.hint(places[id]).length)) places[id] = p; });
         (Array.isArray(v.log) ? v.log : []).forEach((e) => log.push(e));
         (Array.isArray(v.comments) ? v.comments : []).forEach((c) => { if (c && c.id && Array.isArray(c.texts) && c.texts.length) comments.set(c.id, together(comments.get(c.id), c)); });
@@ -109,25 +110,26 @@ class Record {
         if (!old || x[1] > old[1] || (x[1] === old[1] && n > old[2])) sorted.set(k, [x[0], x[1], n]);
       });
     });
-    return (this.cache[key] = { stamp, name, comments, sorted, log, places, unread });
+    return (this.cache[key] = { stamp, name, folder, comments, sorted, log, places, unread });
   }
 
   /**
    * What Figma says now, against what this computer saw before. Returns what is new.
-   * With nothing new, nothing is written.
+   * With nothing new, nothing is written. folder: undefined when it could not be read this time.
    */
-  seen(key, name, comments, places, now) {
+  seen(key, name, comments, places, now, folder) {
     const own = this.own(key, 'figma') || { v: 1, name: '', comments: [], log: [] }, prev = {}, texts = {}, before = {};
     own.comments.forEach((c) => { texts[c.id] = c.texts; before[c.id] = c.before; prev[c.id] = { ...c, message: c.texts[c.texts.length - 1][1] }; });
     const cur = comments.map(core.fhNormalizeComment);
     const d = core.fhDiff(prev, cur, now, {});
-    const same = own.name === name && !Object.keys(places).length && !d.events.length && d.raw.every((r) => { const p = prev[r.id]; return p && p.nodeId === r.nodeId; });
+    if (folder == null) folder = own.folder || '';
+    const same = own.name === name && (own.folder || '') === folder && !Object.keys(places).length && !d.events.length && d.raw.every((r) => { const p = prev[r.id]; return p && p.nodeId === r.nodeId; });
     const count = (type) => d.events.filter((e) => e.type === type).length;
     const news = { comments: count('New comment'), replies: count('Reply'), edited: count('Edited'), resolved: count('Resolved'), reopened: count('Reopened'), gone: count('No longer in Figma'), votes: count('Reaction added') + count('Reaction removed') };
     if (same) return news;
     d.events.forEach((e) => { if (e.type === 'Reopened') before[e.commentId] = prev[e.commentId].resolved; });
     this.write(key, 'figma', {
-      v: 1, name, places: { ...own.places, ...places },
+      v: 1, name, folder, places: { ...own.places, ...places },
       comments: d.raw.map((r) => {
         const { message, frame, texts: t, before: b, ...rest } = r, old = texts[r.id] || [];
         const list = old.length && old[old.length - 1][1] === message ? old : old.concat([[now, message]]);
@@ -159,7 +161,7 @@ class Record {
       if (!threads.has(c.threadId)) threads.set(c.threadId, []);
       threads.get(c.threadId).push(c);
     });
-    const d = { key, file: all.name || 'Figma file', me: me || '', functions: [], threads: [...threads].map(([id, list]) => {
+    const d = { key, file: all.name || 'Figma file', folder: all.folder, me: me || '', functions: [], threads: [...threads].map(([id, list]) => {
       const root = list.find((c) => c.id === id) || list[0], place = all.places[root.nodeId || 'c' + id];
       return {
         id, fn: '', node: root.nodeId, hint: N.hint(place), frame: N.title(place) || (root.nodeId ? 'Artboard ' + root.nodeId : 'Beside the artboards'),

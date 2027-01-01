@@ -7,8 +7,8 @@ reporting and no advertising.
 ## What it reads
 
 From Figma, for the files you add: the comments, replies, reactions, resolved
-status, the Figma names of the people who wrote them, and the names of pages,
-sections and artboards, with the biggest text on an artboard that has no name.
+status, the Figma names of the people who wrote them, and the names of the file,
+its folder, pages, sections and artboards, with the biggest text on an artboard that has no name.
 
 It writes to Figma only if you turn on **Vote from DesignTrace**: then it adds or
 removes your emoji on a comment.

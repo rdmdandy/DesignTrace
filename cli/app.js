@@ -43,6 +43,13 @@ async function syncFile(cfg, file, fetchImpl, memory, asked) {
   const again = asked || Date.now() > (mem.again || 0), dull = (p) => !p.gone && !N.hint(p).length;
   const need = [...new Set(roots.map((c) => c.client_meta.node_id).filter(Boolean).map(String))].filter((id) => !known[id] || (again && dull(known[id])));
   const loose = roots.filter((c) => !c.client_meta.node_id && Number.isFinite(c.client_meta.x) && !known['c' + c.id]).map((c) => ({ id: String(c.id), x: c.client_meta.x, y: c.client_meta.y || 0 }));
+  /* its name and folder: once a day. Without file_metadata:read Figma refuses, and the files are shown without folders */
+  const all = memory[''] || (memory[''] = { refused: 0 });
+  let folder;
+  if (Date.now() > Math.max(mem.about || 0, all.refused)) {
+    try { const is = await figma.about(fetchImpl, token, file.figmaKey); if (is.name) file.name = is.name; folder = is.folder; mem.about = Date.now() + 86400000; }
+    catch (e) { if (e.status === 403) all.refused = Date.now() + 86400000; else mem.about = Date.now() + 3600000; }
+  }
   let places = {};
   if ((need.length || loose.length) && Date.now() > mem.off) {
     try {
@@ -52,7 +59,7 @@ async function syncFile(cfg, file, fetchImpl, memory, asked) {
     }
     catch (e) { mem.off = Date.now() + (e.status === 403 ? 86400 : Math.max(3600, Math.min(e.retryAfter || 0, 7 * 86400))) * 1000; }       /* names are nice to have: comments are read all the same */
   }
-  return cfg.record.seen(file.figmaKey, file.name, comments, places, now());
+  return cfg.record.seen(file.figmaKey, file.name, comments, places, now(), folder);
 }
 
 function startApp(cfg, opts) {
@@ -72,7 +79,11 @@ function startApp(cfg, opts) {
   };
   async function check(file, asked) {
     if (Date.now() < waitUntil) return note(file.figmaKey, null, 'Figma asked us to slow down. The next try is at ' + C.clock(C.local(waitUntil)) + '.');
-    try { note(file.figmaKey, await syncFile(cfg, file, fetchImpl, memory, asked)); }
+    const was = file.name;
+    try {
+      note(file.figmaKey, await syncFile(cfg, file, fetchImpl, memory, asked));
+      if (file.name !== was) setting((s) => { s.files.forEach((f) => { if (f.figmaKey === file.figmaKey) f.name = file.name; }); });      /* renamed in Figma */
+    }
     catch (e) {
       if (e.status === 429) waitUntil = Date.now() + Math.min(Math.max(e.retryAfter, 30), 86400) * 1000;
       note(file.figmaKey, null, e.message);
@@ -130,7 +141,7 @@ function startApp(cfg, opts) {
     return {
       version: core.FH_VERSION, figma: !!cfg.figmaToken, files, syncing: !!running, paused: !!s.paused, interval: s.interval,
       nextAt: cfg.figmaToken && !s.paused && nextAt ? new Date(nextAt).toISOString() : null,
-      me: s.me || '', voting: !!s.voting, record: rec.root, ownFolder: !!s.record, trouble, native, canPick: !!opts.pickFolder, startAtLogin: autostart ? autostart.enabled() : null
+      me: s.me || '', voting: !!s.voting, record: rec.root, ownFolder: !!s.record, trouble, native, canPick: !!opts.pickFolder, noFolders: !!cfg.figmaToken && !!memory[''] && memory[''].refused > Date.now(), startAtLogin: autostart ? autostart.enabled() : null
     };
   };
 
@@ -173,6 +184,22 @@ function startApp(cfg, opts) {
     if (file) await check(file);
   }
 
+  /** many: Figma may ask to slow down after a few. Then the file is added all the same, and read later. */
+  async function addOne(link, many) {
+    const parsed = core.fhParseFigmaUrl(link);
+    if (parsed.error) throw new Error(parsed.error);
+    if (!cfg.figmaToken) throw new Error('Connect Figma first.');
+    if (cfg.settings.files.some((f) => f.figmaKey === parsed.key)) return { key: parsed.key, had: true };
+    const file = { name: nameFromLink(link, parsed.key), figmaKey: parsed.key };
+    let news = null, later = '';
+    try { if (many && Date.now() < waitUntil) throw Object.assign(new Error('Waiting for Figma. It is read at the next check.'), { status: 429 }); news = await syncFile(cfg, file, fetchImpl, memory); }
+    catch (e) { if (!many || e.status !== 429) throw e; waitUntil = Math.max(waitUntil, Date.now() + Math.min(Math.max(e.retryAfter || 0, 30), 86400) * 1000); later = 'Waiting for Figma. It is read at the next check.'; }
+    setting((s) => { if (!s.files.some((f) => f.figmaKey === file.figmaKey)) s.files.push(file); });
+    note(file.figmaKey, news, later);
+    schedule();
+    return { key: file.figmaKey };
+  }
+
   const actions = {
     '/api/token': async (b) => {
       const token = String(b.token || '').trim();
@@ -182,18 +209,20 @@ function startApp(cfg, opts) {
       cfg.saveCredentials({ figmaToken: token });
       if (name) setting((s) => { s.me = name; });
       waitUntil = 0;
+      Object.keys(memory).forEach((k) => { delete memory[k]; });      /* a new token may be allowed more */
       if (cfg.settings.files.length) syncNow().catch(() => {});
     },
+    /* one link, or many pasted at once */
     '/api/add': async (b) => {
-      const link = String(b.link || ''), parsed = core.fhParseFigmaUrl(link);
-      if (parsed.error) throw new Error(parsed.error);
-      if (!cfg.figmaToken) throw new Error('Connect Figma first.');
-      if (cfg.settings.files.some((f) => f.figmaKey === parsed.key)) return { key: parsed.key, had: true };
-      const file = { name: nameFromLink(link, parsed.key), figmaKey: parsed.key }, news = await syncFile(cfg, file, fetchImpl, memory);
-      setting((s) => { if (!s.files.some((f) => f.figmaKey === file.figmaKey)) s.files.push(file); });
-      note(file.figmaKey, news);
-      schedule();
-      return { key: file.figmaKey };
+      const links = String(b.link || '').match(/https?:\/\/\S+?(?=https?:\/\/|[\s,;]|$)/gi) || [];
+      if (links.length < 2) return addOne(String(b.link || ''));
+      const out = { key: '', added: 0, had: 0, failed: [] };
+      for (const link of links.slice(0, 100)) {
+        try { const x = await addOne(link, true); out.key = out.key || x.key; if (x.had) out.had++; else out.added++; }
+        catch (e) { out.failed.push(nameFromLink(link, 'link') + ': ' + e.message); }
+      }
+      if (!out.key) throw new Error(out.failed[0]);
+      return out;
     },
     /* only stops reading Figma. What was recorded stays in the folder */
     '/api/remove': async (b) => { setting((s) => { s.files = s.files.filter((f) => f.figmaKey !== b.key); }); delete status[b.key]; },

@@ -12,7 +12,7 @@ const TOKEN = 'figd_made-up-token-for-tests', KEY = 'DEMOfileKEY0123456789';
 const LINK = 'https://www.figma.com/design/' + KEY + '/Checkout-redesign?node-id=0-1';
 
 function fakeFigma() {
-  const w = { files: {}, calls: [], scopes: ['read', 'content', 'me'], tokenOwner: 'Dee', fail: 0, retryAfter: 0, offline: false, broken: null, nextId: 1000, now: Date.parse('2026-03-04T14:00:00Z') };
+  const w = { files: {}, calls: [], scopes: ['read', 'content', 'meta', 'me'], tokenOwner: 'Dee', fail: 0, retryAfter: 0, offline: false, broken: null, nextId: 1000, now: Date.parse('2026-03-04T14:00:00Z') };
   const answer = (status, body) => ({ status, json: async () => { if (body === undefined) throw new SyntaxError('cut off'); return JSON.parse(JSON.stringify(body)); }, headers: { get: (n) => (n === 'retry-after' && w.retryAfter ? String(w.retryAfter) : null) } });
   const file = (key) => w.files[key] || (w.files[key] = { comments: [], frames: {} });
   const find = (id, key) => file(key || KEY).comments.find((c) => c.id === String(id));
@@ -45,7 +45,7 @@ function fakeFigma() {
     if (w.fail) return answer(w.fail, {});
     if (w.broken) return answer(200, w.broken.body);
     if (u.pathname === '/v1/me') return w.scopes.includes('me') ? answer(200, { id: '1', handle: w.tokenOwner, email: 'made-up@example.com', img_url: '' }) : answer(403, {});
-    const m = /^\/v1\/files\/([A-Za-z0-9]+)(?:\/(comments)(?:\/(\d+)\/reactions)?)?$/.exec(u.pathname);
+    const m = /^\/v1\/files\/([A-Za-z0-9]+)(?:\/(comments|meta)(?:\/(\d+)\/reactions)?)?$/.exec(u.pathname);
     if (!m || !w.files[m[1]]) return answer(404, {});
     const f = w.files[m[1]];
     if (m[3]) {
@@ -57,6 +57,7 @@ function fakeFigma() {
     }
     if (method !== 'GET') return answer(405, {});
     if (m[2] === 'comments') return answer(200, { comments: f.comments });
+    if (m[2] === 'meta') return w.scopes.includes('meta') ? answer(200, { file: { name: f.name || '', folder_name: f.folder || '', editorType: 'figma' } }) : answer(403, {});
     if (!w.scopes.includes('content')) return answer(403, {});
     if (w.namesFail) return answer(w.namesFail, {});
     /* the file as a tree: page > section > artboard > a big and a small text */

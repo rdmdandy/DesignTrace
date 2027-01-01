@@ -1,6 +1,6 @@
 /**
  * The only file that talks to the internet, and only to https://api.figma.com.
- * It reads comments and the names of pages and artboards. It writes one thing, and only after the
+ * It reads comments and the names of files, folders, pages and artboards. It writes one thing, and only after the
  * person switched voting on: the emoji of their own vote.
  */
 const API = 'https://api.figma.com';
@@ -42,6 +42,12 @@ async function comments(fetchImpl, token, key) {
   const got = await ask(fetchImpl, token, file(key) + '/comments');
   if (!got || !Array.isArray(got.comments)) throw new Error('Figma sent an answer without comments. Nothing was changed.');
   return got.comments.filter((c) => c && c.id != null);
+}
+
+/** What the file is called now, and the folder it is in. Needs file_metadata:read. */
+async function about(fetchImpl, token, key) {
+  const got = (await ask(fetchImpl, token, file(key) + '/meta')).file || {}, line = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  return { name: line(got.name), folder: line(got.folder_name) };
 }
 
 /**
@@ -95,4 +101,4 @@ const reactions = (key, comment) => { if (!/^\d{1,40}$/.test(comment)) throw new
 const react = (fetchImpl, token, key, comment, emoji) => ask(fetchImpl, token, reactions(key, comment), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ emoji }) });
 const unreact = (fetchImpl, token, key, comment, emoji) => ask(fetchImpl, token, reactions(key, comment) + '?emoji=' + encodeURIComponent(emoji), { method: 'DELETE' });
 
-module.exports = { API, KEY, ask, comments, places, me, react, unreact };
+module.exports = { API, KEY, ask, comments, about, places, me, react, unreact };

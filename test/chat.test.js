@@ -149,3 +149,20 @@ test('the demo page has every part its script needs from the first moment', () =
   assert.ok(used.length > 15);
   used.forEach((id) => assert.ok(html.includes('id="' + id + '"'), id + ' is not on the demo page'));
 });
+
+test('new: messages by others that were not there before, and threads resolved since', () => {
+  const m = (who, id, text) => ({ ...say(who, '04 10:0' + id, text), id: 'm' + id, utc: '2026-03-04T10:0' + id });
+  const was = { me: 'Dee', threads: [{ id: 'a', frame: 'Card form', items: [m('Amy', 1, 'Too small?')] }, { id: 'b', frame: 'Menu', items: [m('Ben', 2, 'Hm')] }] };
+  const now = { me: 'Dee', threads: [{ id: 'a', frame: 'Card form', items: [m('Amy', 1, 'Too small?'), m('Dee', 3, 'Fixed'), m('Ben', 4, 'Thanks')] }, { id: 'b', frame: 'Menu', resolved: '2026-03-04 11:00', items: [m('Ben', 2, 'Hm')] }, { id: 'c', frame: 'Menu', items: [m('Amy', 5, 'And this?')] }] };
+  assert.deepEqual(C.arrivals(was, now).map((x) => [x.t.id, x.m ? x.m.id : 'resolved', !!x.reply]), [['a', 'm4', true], ['b', 'resolved', false], ['c', 'm5', false]]);
+  assert.deepEqual(C.arrivals(now, now), []);
+  assert.deepEqual(C.since(now, now.threads[0], '2026-03-04T10:01').map((x) => x.id), ['m4'], 'never my own');
+});
+
+test('a thread is called by its first words, and by its artboard when there are none', () => {
+  const name = (text) => C.title({ frame: 'Card form', items: [say('Amy', '04 10:00', text)] });
+  assert.equal(name('I cannot\n find the CVV field.'), 'I cannot find the CVV field.');
+  assert.equal(name('Decision: no promo codes'), 'no promo codes');
+  assert.equal(name('  '), 'Card form');
+  assert.ok(name('word '.repeat(60)).length <= 91 && name('word '.repeat(60)).endsWith('word…'));
+});

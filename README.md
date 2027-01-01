@@ -11,7 +11,7 @@ the reason again and show it to someone else.
 
 **Keep designing. We'll remember why.**
 
-![DesignTrace: functions on the left, conversations in the middle, one conversation with its versions on the right](docs/images/app.png)
+![DesignTrace: the functions on the left, the threads of one function in the middle, and their conversation with versions on the right](docs/images/app.png)
 
 - **Nothing to keep up.** No filing, no queue to empty. Threads are sorted by the page, section and artboard names you already use in Figma.
 - **Search design history.** Words, people, versions, dates, functions, also in text that was edited later.
@@ -63,12 +63,12 @@ a break it catches up with everything Figma still has.
 "Checkout" lands under Checkout > Card form. Endings such as "v2", "mobile" or
 "copy" are left out, so all drawings of one thing stay together. If an artboard
 has no real name ("Frame 12"), the biggest text on it is used. If that says
-nothing either, the thread is under **Other**: nothing is lost, and you do not
+nothing either, the thread is under **Ungrouped**: nothing is lost, and you do not
 have to do anything about it. Give the artboard a name in Figma and press
 **Check Figma now** in Settings, and it moves.
 
 **You can correct it, if you want.** Drag a thread or a function somewhere else,
-or double-click to rename. What you sorted by hand stays that way.
+or rename a function in its ⋯ menu. What you sorted by hand stays that way.
 
 **Read it top down.** Each thread shows the conversation with its replies, votes
 and state, and links back to its place in Figma. **Add a version** puts v1, v2,

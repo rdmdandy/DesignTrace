@@ -275,7 +275,7 @@ test('the screen: its scripts are valid and every part they use is on the page',
   const scripts = [...html.matchAll(/<script nonce="n0nce">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   assert.equal(scripts.length, 4);
   scripts.forEach((s) => assert.doesNotThrow(() => new vm.Script(s)));
-  [...html.matchAll(/\$\('(\w+)'\)/g)].forEach((m) => assert.ok(ids.has(m[1]) || m[1] === 'name', '#' + m[1]));
+  [...html.matchAll(/\$\('(\w+)'\)/g)].forEach((m) => assert.ok(ids.has(m[1]) || ['name', 'step', 'stepText'].includes(m[1]), '#' + m[1]));
   assert.ok(!/ on\w+="/.test(html.replace(/<script[\s\S]*?<\/script>/g, '')), 'no code in attributes');
   const away = [...html.matchAll(/https?:\/\/[^\s"'<)\\]+/g)].map((m) => m[0]).filter((u) => !/^https:\/\/www\.figma\.com\/|^http:\/\/www\.w3\.org\/2000\/svg|^http:\/\/127\.0\.0\.1/.test(u));
   assert.deepEqual(away, [], 'no outside address except Figma');

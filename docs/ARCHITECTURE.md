@@ -54,7 +54,7 @@ always wins. A name that says something is read once and then kept, so renaming
 "Card form" in Figma later does not move its threads. One that says nothing
 ("Frame 12") is looked at again, and its threads move when it gets a real name.
 
-Threads without any useful name are under "Other". For those a person can copy a
+Threads without any useful name are under "Ungrouped". For those a person can copy a
 question to the AI their company allows and paste the answer. The app calls no AI.
 
 ## Checking Figma

@@ -91,7 +91,7 @@
   /* ---------- the tree ---------- */
   const kids = (d, id) => d.functions.filter((f) => (f.parent || '') === (id || ''));
   const within = (d, id) => [id].concat(...kids(d, id).map((f) => within(d, f.id)));
-  const path = (d, id) => { const f = d.functions.find((x) => x.id === id); return f ? (f.parent ? path(d, f.parent) + ' / ' : '') + f.name : 'Other'; };
+  const path = (d, id) => { const f = d.functions.find((x) => x.id === id); return f ? (f.parent ? path(d, f.parent) + ' / ' : '') + f.name : 'Ungrouped'; };
   /* words of a question that say nothing by themselves */
   const FILLER = new Set('a an and are at be by can did do does for from had has have how i in is it its of on or our should that the then there this to us was we were what when where which who why will with you'.split(' '));
   /** The words to look for. "Why did we change the CVV position?" looks for change, CVV and position. */
@@ -136,11 +136,20 @@
     const each = parts.length ? new RegExp('(?<![\\p{L}\\p{N}])(' + parts.map((x) => plain(x[0])).join('|') + ')(?![\\p{L}\\p{N}])', 'giu') : null, find = new Map(parts.map((x) => [x[0].toLowerCase(), x[1]])), clean = (s) => (s && each ? s.replace(each, (x) => find.get(x.toLowerCase()) || 'Someone') : s);
     return { ...d, me: '', file: clean(d.file), functions: d.functions.map((f) => ({ ...f, name: clean(f.name) })), threads: d.threads.map((t) => ({ ...t, frame: clean(t.frame), link: '', items: t.items.map((m) => (m.kind === 'version' ? { ...m, name: clean(m.name) } : { ...m, who: as.get(m.who), text: clean(m.text), ...(m.was ? { was: clean(m.was) } : {}), reactions: (m.reactions || []).map((r) => ({ ...r, who: as.get(r.who) })) })) })) };
   }
+  /** What a thread is called: the first words of its first comment. Several threads on one artboard then do not look the same. */
+  const title = (t) => { const m = says(t)[0], s = m ? m.text.replace(AI, '').replace(DECISION, '').replace(/\s+/g, ' ').trim() : ''; return !s ? t.frame : s.length > 90 ? s.slice(0, 90).replace(/\s+\S*$/, '') + '…' : s; };
+  /** When something was last said in it. */
+  const newest = (t) => says(t).map((m) => m.edited || m.at).sort().pop() || '';
+  /** What people other than me wrote in a thread after this moment. */
+  const since = (d, t, utc) => says(t).filter((m) => m.who !== d.me && !m.gone && m.utc > utc);
+  /** What is different between two looks at a file: new messages, and threads that were resolved. */
+  const arrivals = (was, d) => { const old = new Map(was.threads.map((t) => [t.id, t])), had = new Set(was.threads.flatMap((t) => says(t).map((m) => m.id)));
+    return d.threads.flatMap((t) => says(t).filter((m) => m.who !== d.me && !had.has(m.id)).map((m) => ({ t, m, reply: old.has(t.id) })).concat(t.resolved && old.has(t.id) && !old.get(t.id).resolved ? [{ t, resolved: true }] : [])); };
   const start = (t) => t.items.map((m) => m.at).sort()[0] || '';
 
   /** From the top function down to this one. A list shows only leaf(): the parents stand in the breadcrumb above it. */
   const trail = (d, id) => { const f = d.functions.find((x) => x.id === id); return f ? (f.parent ? trail(d, f.parent) : []).concat(f) : []; };
-  const leaf = (d, id) => (d.functions.find((x) => x.id === id) || { name: 'Other' }).name;
+  const leaf = (d, id) => (d.functions.find((x) => x.id === id) || { name: 'Ungrouped' }).name;
 
   /* ---------- the sorting ---------- */
   /**
@@ -208,12 +217,12 @@
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} - DesignTrace</title><style>${o.css}</style></head><body class="shared">
 <header>${o.icon}<div><b>${esc(d.file)}</b><small>Shared ${d.me ? 'by ' + esc(d.me) + ', ' : ''}${esc(day(o.now))}. This is a copy: later comments are not in it.</small></div></header>
-<div class="cols"><nav aria-label="Functions">${root && used.has(root) ? `<a href="#f${esc(root)}">${esc(leaf(d, root))}<span>${list(root).length}</span></a>` : ''}${tree(root || '')}${used.has('') ? `<a href="#f0">Other<span>${list('').length}</span></a>` : ''}</nav>
+<div class="cols"><nav aria-label="Functions">${root && used.has(root) ? `<a href="#f${esc(root)}">${esc(leaf(d, root))}<span>${list(root).length}</span></a>` : ''}${tree(root || '')}${used.has('') ? `<a href="#f0">Ungrouped<span>${list('').length}</span></a>` : ''}</nav>
 <main>${root ? crumb(root) : ''}<h1>${esc(title)}</h1>${parts.map((id) => `<section id="f${esc(id || '0')}">${id !== root ? `${crumb(id)}<h2>${esc(leaf(d, id))}</h2>` : ''}${jumps(list(id))}${flow(d, list(id), { heads: true })}</section>`).join('')}
 </main></div></body></html>
 `;
   }
 
-  const api = { words, decided, hideNames, autoId, SEND, ref, local, clock, sortOf, arrange, changes, esc, flow, jumps, VOTES, votes, cast, state, says, kids, within, path, trail, leaf, pick, search, start, sharePage, initials, people, tone, day };
+  const api = { title, newest, since, arrivals, words, decided, hideNames, autoId, SEND, ref, local, clock, sortOf, arrange, changes, esc, flow, jumps, VOTES, votes, cast, state, says, kids, within, path, trail, leaf, pick, search, start, sharePage, initials, people, tone, day };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DTChat = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

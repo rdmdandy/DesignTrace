@@ -6,6 +6,10 @@ DesignTrace is a different app now. **Remember why you designed it that way.**
 
 - **Conversations instead of a spreadsheet.** Every Figma thread is shown as a
   conversation, with replies, votes, state, versions and a link to its place in Figma.
+- **Pages instead of a tree.** Every row opens one page: functions, what is inside
+  them, threads, the conversation. A thread opens at its first message, and is
+  called by its first words.
+- **New comments show up by themselves,** marked New until they were on your screen.
 - **It sorts itself.** Threads go under a function by the names of the page,
   section and artboard in Figma. You can correct it, but you do not have to.
 - **Search design history:** words, people, versions, dates, functions and earlier

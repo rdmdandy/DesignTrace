@@ -8,63 +8,114 @@ const DEMO = !!DT.files;
 let FILES = DT.files || [], d = FILES[0] || { key: '', file: '', me: '', functions: [], threads: [] };
 const C = DTChat, $ = (id) => document.getElementById(id), esc = C.esc, wide = () => matchMedia('(min-width: 901px)').matches;
 /* views above the tree: every thread, those with a decision, and those Figma has no name for */
-const VIEWS = { '*': 'All conversations', '!': 'Decisions', '': 'Other' }, isView = (id) => id in VIEWS, nameOf = (id) => VIEWS[id] || C.leaf(d, id);
-let much = 40;
+const VIEWS = { '*': 'All conversations', '': 'Ungrouped', '!': 'Decisions', '+': 'Resolved' }, isView = (id) => id in VIEWS, nameOf = (id) => VIEWS[id] || C.leaf(d, id);
+let much = 40, rows = 150, left = 0;
 let fn = DEMO ? '2' : '*', open = null, editing = null, drag = null, picking = false, sel = new Set(), ver = null, past = null, show = 'all', scope = 'all', hit = null;
 const roll = () => wide() ? $('flow') : document.scrollingElement;
 /* sorts in the order things were made */
 let clock = 0; const newId = () => (clock = Math.max(clock + 1, Date.now())).toString(36) + Math.random().toString(36).slice(2, 8);
-const view = (v) => { document.body.dataset.view = v; if (!wide()) document.scrollingElement.scrollTo({ top: v === 'room' ? 1e6 : 0, behavior: 'instant' }); if (v === 'room') setTimeout(tell, 600); };
+const view = (v) => { document.body.dataset.view = v; if (!wide()) document.scrollingElement.scrollTo({ top: 0, behavior: 'instant' }); if (v === 'room') setTimeout(tell, 600); };
 const fits = (t) => show === 'all' || (show === 'done') === !!t.resolved, query = () => $('find').value.trim();
-const inside = (id) => { if (id === '*') return () => true; if (id === '!') return C.decided; const ids = new Set(id === '' ? [''] : C.within(d, id)); return (t) => ids.has(t.fn); };
+const inside = (id) => { if (id === '*') return () => true; if (id === '!') return C.decided; if (id === '+') return (t) => !!t.resolved; const ids = new Set(id === '' ? [''] : C.within(d, id)); return (t) => ids.has(t.fn); };
 const shown = () => { const is = inside(fn); return d.threads.filter((t) => is(t) && fits(t)).sort((a, b) => C.start(a) < C.start(b) ? -1 : 1); };
 const count = (id) => { const is = inside(id); return d.threads.filter((t) => is(t) && fits(t)).length; };
+/* who has which colour: worked out once for each look at a file, not for every row */
+const crowd = new WeakMap(), people = (f) => { if (!crowd.has(f)) crowd.set(f, C.people(f)); return crowd.get(f); };
 /* search: a list of comments, in this thread, this file or all files */
 const lit = (s) => { const w = C.words(query()).map((x) => x.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')); return w.length ? s.split(new RegExp('(' + w.join('|') + ')', 'gi')).map((x, i) => i % 2 ? '<mark>' + esc(x) + '</mark>' : esc(x)).join('') : esc(s); };
 const found = (where) => (where === 'all' ? FILES : [d]).flatMap((f) => C.search({ ...f, threads: f.threads.filter((t) => fits(t) && (where !== 'thread' || t.id === open)) }, query()).map((h) => ({ ...h, f })));
-const result = (h, i) => { const s = C.state(h.t), v = h.m.kind === 'version'; return '<button class="talk" data-hit="' + i + '"' + (hit && hit.ref === h.ref && hit.f.key === h.f.key && hit.old === h.old ? ' aria-current="true"' : '') + '>' + (v ? '<span class="av v" aria-hidden="true">v</span>' : '<span class="av t' + C.tone(h.m.who, C.people(h.f)) + '" aria-hidden="true">' + esc(C.initials(h.m.who)) + '</span>') + '<span><strong><span>' + (v ? 'Version' : lit(h.m.who)) + '</span><small class="' + s.cls + '">' + s.short + '</small></strong><span class="full">' + lit(h.text) + (h.old ? ' <i>(first text)</i>' : '') + '</span><span class="from">' + (C.leaf(h.f, h.t.fn) === h.t.frame ? '' : '<span class="leaf">' + esc(C.leaf(h.f, h.t.fn)) + '</span>') + lit(h.t.frame) + (scope === 'all' && h.f !== d ? '<br>' + esc(h.f.file) : '') + '</span></span></button>'; };
+const result = (h, i) => { const s = C.state(h.t), v = h.m.kind === 'version'; return '<button class="talk" data-hit="' + i + '"' + (hit && hit.ref === h.ref && hit.f.key === h.f.key && hit.old === h.old ? ' aria-current="true"' : '') + '>' + (v ? '<span class="av v" aria-hidden="true">v</span>' : '<span class="av t' + C.tone(h.m.who, people(h.f)) + '" aria-hidden="true">' + esc(C.initials(h.m.who)) + '</span>') + '<span><strong><span>' + (v ? 'Version' : lit(h.m.who)) + '</span><small class="' + s.cls + '">' + s.short + '</small></strong><span class="full">' + lit(h.text) + (h.old ? ' <i>(first text)</i>' : '') + '</span><span class="from">' + (C.leaf(h.f, h.t.fn) === h.t.frame ? '' : '<span class="leaf">' + esc(C.leaf(h.f, h.t.fn)) + '</span>') + lit(h.t.frame) + (scope === 'all' && h.f !== d ? '<br>' + esc(h.f.file) : '') + '</span></span></button>'; };
 /* where something is: parents as links, never repeated in the lists below */
 const crumbs = (list) => list.map((f) => '<button data-crumb="' + f.id + '">' + esc(f.name) + '</button>').join('<span aria-hidden="true">›</span>');
 /* one tree to choose a place from, for threads and for functions */
 const choose = (title, now, top, skip, go) => { const row = (id, name, inner) => '<li><button data-to="' + id + '"' + (id === now ? ' disabled' : '') + '><span>' + esc(name) + '</span>' + (id === now ? '<small>Now here</small>' : '') + '</button>' + (inner || '') + '</li>';
   const tree = (id) => { const k = C.kids(d, id).filter((f) => f.id !== skip); return k.length ? '<ul>' + k.map((f) => row(f.id, f.name, tree(f.id))).join('') + '</ul>' : ''; };
   $('wt').textContent = title; $('where').innerHTML = '<ul>' + row('', top) + '</ul>' + tree(''); $('where').onclick = (e) => { const b = e.target.closest('[data-to]'); if (b) { $('place').close(); go(b.dataset.to); } }; $('place').showModal(); };
-const node = (f) => '<li>' + (editing === f.id ? '<input class="field" id="name" aria-label="Name of the function" value="' + esc(f.name) + '">'
-  : '<div class="line' + (fn === f.id ? ' now' : '') + '"><button class="fn" draggable="true" data-fn="' + f.id + '"' + (fn === f.id ? ' aria-current="true"' : '') + '><span>' + esc(f.name) + '</span><small>' + count(f.id) + '</small></button><button class="more" data-more="' + f.id + '" aria-label="Change ' + esc(f.name) + '">⋯</button></div>') + (C.kids(d, f.id).length ? '<ul>' + C.kids(d, f.id).map(node).join('') + '</ul>' : '') + '</li>';
+/* every row is one page and does one thing: open it. What is inside something is only on its own page, never in the same list */
+const ICON = { '*': '<path d="M3 5.5h14v9H9l-3.5 3v-3H3z"/>', '': '<path d="M3 11l2.5-6h9L17 11v5H3zM3 11h4.2l1.1 2h3.4l1.1-2H17"/>', '!': '<path d="M5 17.5v-15M5 3.5h10l-2.2 3.7L15 11H5"/>', '+': '<circle cx="10" cy="10" r="7"/><path d="M6.8 10.2l2.3 2.3 4.2-4.7"/>', f: '<path d="M2.5 5h5l1.7 2h8.3v9.5h-15z"/>' };
+const page = (id, name, now) => '<li><button class="fn' + (now ? ' now' : '') + '" draggable="' + !isView(id) + '" data-fn="' + id + '"' + (now ? ' aria-current="true"' : '') + '><svg class="' + (isView(id) ? '' : 'dir') + '" viewBox="0 0 20 20" aria-hidden="true">' + (ICON[id] || ICON.f) + '</svg><span>' + esc(name) + '</span><small>' + count(id) + '</small><svg class="chev" viewBox="0 0 10 20" aria-hidden="true"><path d="M2 5l5 5-5 5"/></svg></button></li>';
+const pages = (list) => (list.length ? '<ul class="pages">' + list.join('') + '</ul>' : '');
+/** The way back from here: the function around it, or the first page. */
+const above = () => (isView(fn) ? '' : (d.functions.find((f) => f.id === fn) || {}).parent || '');
+const slide = (dir) => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; [document.body.dataset.view === 'tree' && !wide() ? 'tree' : document.body.dataset.view === 'room' && !wide() ? 'flow' : 'talks', 'title'].forEach((id) => $(id).animate([{ transform: 'translateX(' + dir * (wide() ? 24 : 70) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' })); };
+const go = (id, dir) => { fn = id; much = 40; rows = 150; open = ver = null; draw(); view('list'); slide(dir); };
+const older = (n) => (n > rows ? '<p class="empty"><button id="older">Show more (' + (n - rows) + ')</button></p>' : ''), newestFirst = (list) => list.map((t) => [C.newest(t), t]).sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0)).map((x) => x[1]);
 const talk = (t) => { const m = C.says(t), last = m[m.length - 1], s = C.state(t), v = C.votes(m.slice().reverse().find((x) => C.votes(x).length) || {});
-  return '<button class="talk" draggable="true" data-talk="' + t.id + '"' + (picking ? ' aria-pressed="' + sel.has(t.id) + '"' : t.id === open ? ' aria-current="true"' : '') + '>' + (picking ? '<span class="pickme" aria-hidden="true">' + (sel.has(t.id) ? '✓' : '') + '</span>' : '<span class="av t' + C.tone(m[0].who, C.people(d)) + '" aria-hidden="true">' + esc(C.initials(m[0].who)) + '</span>') +
-    '<span><strong>' + esc(t.frame) + '<small class="' + s.cls + '">' + s.short + '</small></strong><p>' + esc((m.length > 1 ? last.who + ': ' : '') + last.text) + '</p>' + (t.fn !== fn && C.leaf(d, t.fn) !== t.frame ? '<span class="from"><span class="leaf">' + esc(C.leaf(d, t.fn)) + '</span></span>' : '') + (v.length ? '<span class="tally">' + v.map((x) => '<span title="' + x.name + '">' + x.sign + ' ' + x.who.length + '</span>').join('') + '</span>' : '') + '</span></button>'; };
-/* keep: stay where the chat is scrolled. Otherwise it opens at the newest message, like any chat. */
+  return '<button class="talk" draggable="true" data-talk="' + t.id + '"' + (picking ? ' aria-pressed="' + sel.has(t.id) + '"' : t.id === open ? ' aria-current="true"' : '') + '>' + (picking ? '<span class="pickme" aria-hidden="true">' + (sel.has(t.id) ? '✓' : '') + '</span>' : '<span class="av t' + C.tone(m[0].who, people(d)) + '" aria-hidden="true">' + esc(C.initials(m[0].who)) + '</span>') +
+    '<span><strong><span class="name2">' + esc(C.title(t)) + '</span><em>New</em><small class="' + s.cls + '">' + s.short + '</small></strong>' + (m.length > 1 ? '<p>' + esc(last.who + ': ' + last.text) + '</p>' : '') + (t.frame === nameOf(fn) ? '' : '<span class="from">' + (t.fn !== fn && C.leaf(d, t.fn) !== t.frame ? '<span class="leaf">' + esc(C.leaf(d, t.fn)) + '</span>' : '') + esc(t.frame) + '</span>') + (v.length ? '<span class="tally">' + v.map((x) => '<span title="' + x.name + '">' + x.sign + ' ' + x.who.length + '</span>').join('') + '</span>' : '') + '</span></button>'; };
+/* keep: stay where the chat is scrolled. Otherwise it opens at the first message, to be read from the top down. */
 function draw(keep) {
   const at = document.activeElement, k = at && ['talk', 'fn', 'ver'].find((x) => at.dataset[x] != null), key = k && '[data-' + k + '="' + at.dataset[k] + '"]', top = roll().scrollTop; paint();
   store();
-  const back = key && document.querySelector(key); if (back) back.focus({ preventScroll: true }); if (wide() || keep) roll().scrollTo({ top: keep ? top : 1e6, behavior: 'instant' });
+  const back = key && document.querySelector(key); if (back) back.focus({ preventScroll: true }); if (wide() || keep) roll().scrollTo({ top: keep ? top : 0, behavior: 'instant' });
 }
 function paint() {
-  $('tree').innerHTML = Object.keys(VIEWS).filter((v) => v === '*' || v === fn || count(v)).sort((a, b) => '*!'.indexOf(b || 'x') < '*!'.indexOf(a || 'x') && a && b ? 1 : a === '' ? 1 : -1).map((v) => '<div class="line' + (fn === v ? ' now' : '') + '"><button class="fn" data-fn="' + v + '"' + (fn === v ? ' aria-current="true"' : '') + '><span>' + VIEWS[v] + '</span><small>' + count(v) + '</small></button></div>').join('') + '<div class="heading"><h2>Functions</h2><button id="new">+ New</button></div><ul>' + C.kids(d, '').map(node).join('') + '</ul>';
+  if (!isView(fn) && !d.functions.some((f) => f.id === fn)) fn = '*';   /* renamed in Figma, or removed on another computer */
+  const root = isView(fn) ? fn : (C.trail(d, fn)[0] || {}).id;
+  $('tree').innerHTML = pages(Object.keys(VIEWS).filter((v) => v === '*' || v === fn || count(v)).map((v) => page(v, VIEWS[v], v === fn))) + '<div class="heading"><h2>Functions</h2><button id="new">+ New</button></div>' + (pages(C.kids(d, '').map((f) => page(f.id, f.name, f.id === root))) || '<p class="hint">They appear by themselves, from the names in Figma.</p>');
   const list = shown(), q = query(), name = nameOf(fn), up = C.trail(d, fn).slice(0, -1); if (!list.some((t) => t.id === open)) open = null; if (scope === 'thread' && !open) scope = 'file'; sel = new Set([...sel].filter((id) => list.some((t) => t.id === id)));
-  $('title').textContent = q ? 'Found' : name; $('up').innerHTML = q ? '' : crumbs(up); $('pick').textContent = picking ? 'Done' : 'Select'; $('pick').hidden = q || !list.length; $('plan').hidden = q || picking || fn !== ''; $('chat').hidden = !!q;
+  if (editing === fn && !q) $('title').innerHTML = '<input class="field" id="name" aria-label="Name of the function" value="' + esc(name) + '">'; else $('title').textContent = q ? 'Found' : name; $('toTree').lastChild.textContent = above() ? C.leaf(d, above()) : 'Home'; $('toTree').classList.toggle('first', !above()); $('more').hidden = !!q || isView(fn) || !!editing;
+  const inner = q || isView(fn) ? [] : C.kids(d, fn), own = inner.length ? list.filter((t) => t.fn === fn) : list; $('pick').textContent = picking ? 'Done' : 'Select'; $('pick').hidden = q || !own.length; $('plan').hidden = q || picking || fn !== ''; $('chat').hidden = !!q || !list.length;
   $('show').classList.toggle('set', show !== 'all'); $('scopes').hidden = !q;
   if (q) document.querySelectorAll('[data-scope]').forEach((b) => { b.hidden = b.dataset.scope === 'thread' && !open; b.setAttribute('aria-pressed', b.dataset.scope === scope); b.lastElementChild.textContent = found(b.dataset.scope).length; });
-  $('talks').innerHTML = q ? found(scope).map(result).join('') || '<p class="empty">No comment found' + (show === 'all' ? '.' : ' with this filter.') + '</p>' : list.slice().reverse().map(talk).join('') || '<p class="empty">' + (show !== 'all' ? 'No ' + (show === 'done' ? 'resolved' : 'open') + ' threads here.' : fn === '*' ? 'No comments yet. As soon as someone comments in Figma, it appears here.' : fn === '!' ? 'No decisions yet. A reply in Figma that starts with "Decision:" appears here.' : 'No threads here yet. Drag one onto this function.') + '</p>';
+  $('talks').innerHTML = q ? found(scope).slice(0, rows).map(result).join('') + older(found(scope).length) || '<p class="empty">No comment found' + (show === 'all' ? '.' : ' with this filter.') + '</p>' : pages(inner.map((f) => page(f.id, f.name))) + (inner.length && own.length ? '<h3>Directly in ' + esc(name) + '</h3>' : '') + newestFirst(own).slice(0, rows).map(talk).join('') + older(own.length) || '<p class="empty">' + (show !== 'all' ? 'No ' + (show === 'done' ? 'resolved' : 'open') + ' threads here.' : fn === '*' ? 'No comments yet. As soon as someone comments in Figma, it appears here.' : fn === '!' ? 'No decisions yet. A reply in Figma that starts with "Decision:" appears here.' : 'No threads here yet. Drag one onto this function.') + '</p>';
   $('movebar').hidden = q || !picking || !sel.size; $('moveall').textContent = 'Move ' + sel.size + (sel.size === 1 ? ' thread' : ' threads');
-  const t = d.threads.find((x) => x.id === open), more = t ? 0 : Math.max(0, list.length - much), now = t ? [t] : list.slice(more), s = t && C.state(t);
-  $('frame').textContent = t ? t.frame : name; $('status').hidden = $('move').hidden = $('reply').hidden = !t; if (t) $('reply').href = t.link; $('trail').innerHTML = crumbs(!t ? up : t.fn ? C.trail(d, t.fn) : [{ id: '', name: 'Other' }]);
+  const t = d.threads.find((x) => x.id === open), more = t ? 0 : Math.max(0, list.length - much), now = t ? [t] : list.slice(0, much), s = t && C.state(t);
+  $('frame').textContent = t ? C.title(t) : name; $('status').hidden = $('move').hidden = $('reply').hidden = !t; if (t) $('reply').href = t.link; $('trail').innerHTML = crumbs(!t ? up : t.fn ? C.trail(d, t.fn) : [{ id: '', name: 'Ungrouped' }]) + (t && t.frame !== C.leaf(d, t.fn) ? '<span>· ' + esc(t.frame) + '</span>' : '');
   if (t) { $('status').textContent = s.short; $('status').className = 'pill ' + s.cls; }
-  $('jumps').innerHTML = C.jumps(now).replace('<p', '<div').replace('</p>', '</div>'); $('flow').innerHTML = (more ? '<p class="empty"><button id="earlier">Show earlier (' + more + ')</button></p>' : '') + (now.length ? C.flow(d, now, { edit: true, fn, heads: !t }) : '<p class="empty">Nothing here' + (show === 'all' ? ' yet.' : ' with this filter.') + '</p>'); if (q) $('flow').querySelectorAll('.txt').forEach((x) => { x.innerHTML = lit(x.textContent); });
+  $('jumps').innerHTML = C.jumps(now).replace('<p', '<div').replace('</p>', '</div>'); $('flow').innerHTML = (now.length ? C.flow(d, now, { edit: true, fn, heads: !t }) : '<p class="empty">Nothing here' + (show === 'all' ? ' yet.' : ' with this filter.') + '</p>') + (more ? '<p class="empty"><button id="later">Show later threads (' + more + ')</button></p>' : ''); if (q) $('flow').querySelectorAll('.txt').forEach((x) => { x.innerHTML = lit(x.textContent); });
   const v = ver && find(ver); $('verbar').hidden = !v; if (v) { const b = document.querySelector('[data-ver="' + ref(v.t, v.m) + '"]'); if (b) b.setAttribute('aria-pressed', 'true'); else $('verbar').hidden = true; }
+  now.forEach((x) => { const rows = fresh(d, x).map((m) => $('flow').querySelector('[data-row="' + ref(x, m) + '"]:not(.old)')).filter(Boolean); if (!rows.length) return;
+    rows.forEach((r) => r.classList.add('fresh')); const on = rows[0].previousElementSibling, line = document.createElement('p'); line.className = 'newline'; line.textContent = 'New'; (on && on.classList.contains('where') ? on : rows[0]).before(line); });
+  badges();
 }
-const say = (s, undo) => { const x = $('toast'); x.firstChild.textContent = s; $('undo').hidden = !undo; x.hidden = false; clearTimeout(say.t); say.t = setTimeout(() => { x.hidden = true; }, undo ? 7000 : 3500); };
+
+/* what is new: a message by someone else that was not on the screen yet. It is kept per file, in this browser only */
+const marks = {}, KEEP = (f) => 'designtrace-seen-' + f.key;
+const seen = (f) => { if (marks[f.key]) return marks[f.key]; let x = null; if (!DEMO) try { x = JSON.parse(localStorage.getItem(KEEP(f))); } catch (e) { /* then nothing is new */ }
+  if (!x || typeof x !== 'object') { x = { '': f.threads.flatMap(C.says).map((m) => m.utc).sort().pop() || '' }; if (f.key) marks[f.key] = x; keepSeen(f); } return (marks[f.key] = x); };
+const keepSeen = (f) => { if (!DEMO && f.key && marks[f.key]) try { localStorage.setItem(KEEP(f), JSON.stringify(marks[f.key])); } catch (e) { /* only this visit, then */ } };
+const fresh = (f, t) => C.since(f, t, seen(f)[t.id] || seen(f)[''] || '');
+function badges() {
+  const is = new Set(d.threads.filter((t) => fits(t) && fresh(d, t).length).map((t) => t.id));
+  document.querySelectorAll('[data-talk]').forEach((b) => b.classList.toggle('new', is.has(b.dataset.talk)));
+  document.querySelectorAll('[data-fn]').forEach((b) => { const has = inside(b.dataset.fn), n = d.threads.filter((t) => is.has(t.id) && has(t)).length; if (n) { b.dataset.fresh = '+' + n; b.title = n + ' new'; } else { delete b.dataset.fresh; b.removeAttribute('title'); } });
+  document.title = (is.size ? '(' + is.size + ') ' : '') + 'DesignTrace'; point();
+}
+const frameOf = () => { const b = $('flow').getBoundingClientRect(); return wide() ? [b.top, b.bottom] : [90, innerHeight]; }, inRoom = () => wide() || document.body.dataset.view === 'room';
+const onScreen = (r) => { const b = r.getBoundingClientRect(), [top, low] = frameOf(), mid = (b.top + b.bottom) / 2; return b.height > 0 && mid > top && mid < low - 10; };
+/** A small button that leads to a new message above or below what is on the screen. */
+function point() { const r = inRoom() ? [...$('flow').querySelectorAll('.fresh')] : [], x = $('below'); x.hidden = !r.length || r.some(onScreen); if (!x.hidden) x.textContent = (r[0].getBoundingClientRect().top < frameOf()[0] ? '↑ ' : '↓ ') + (r.length === 1 ? 'New message' : r.length + ' new messages'); }
+$('below').onclick = () => { const r = $('flow').querySelector('.fresh'); if (r) flash(r); };
+/* read means: on the screen, while the person is there and moves */
+let glance = 0;
+const look = (e) => { if (glance || (e.target.closest && e.target.closest('.play'))) return; glance = setTimeout(() => { glance = 0; if (document.hidden || !inRoom()) return; const rows = [...$('flow').querySelectorAll('.fresh')].filter(onScreen); if (rows.length) { rows.forEach((r) => { const x = byRef(r.dataset.row), s = seen(d); if (x.m && x.m.utc > (s[x.t.id] || '')) s[x.t.id] = x.m.utc; r.classList.remove('fresh'); }); keepSeen(d); } badges(); }, 3000); };
+['pointermove', 'pointerdown', 'wheel', 'touchmove', 'keydown'].forEach((e) => document.addEventListener(e, look, { passive: true }));
+/** Something came in from Figma. The new row opens up in the list; the chat stays where the person is reading. */
+function arrived(list, wasLow) {
+  clearTimeout(glance); glance = 0;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches, here = list.filter((x) => x.f === d), said = list.filter((x) => x.m);
+  if (!still) here.forEach((x) => { const row = document.querySelector('[data-talk="' + x.t.id + '"]'); if (row && x.m) { const h = row.offsetHeight; row.animate([{ height: 0, paddingTop: 0, paddingBottom: 0, opacity: 0, overflow: 'hidden' }, { height: h + 'px', opacity: 1, overflow: 'hidden' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' }); row.classList.add('came'); }
+    const bub = x.m && $('flow').querySelector('[data-row="' + ref(x.t, x.m) + '"]'); if (bub) bub.classList.add('came'); });
+  if (inRoom() && wasLow && $('flow').querySelector('.fresh')) roll().scrollTo({ top: 1e6, behavior: still ? 'instant' : 'smooth' });
+  setTimeout(point, 500);
+  const x = said[said.length - 1] || list[list.length - 1]; if (!x) return;
+  if (said.length && inRoom() && said.every((y) => y.f === d && $('flow').querySelector('[data-row="' + ref(y.t, y.m) + '"]'))) return;
+  say(!said.length ? (list.length === 1 ? 'Resolved in Figma: ' + C.title(x.t) : list.length + ' threads resolved in Figma') : said.length === 1 ? x.m.who + (x.reply ? ' replied on ' : ' commented on ') + x.t.frame : said.length + ' new comments from Figma', false,
+    () => jump({ f: x.f, t: x.t, m: x.m || C.says(x.t).pop(), ref: ref(x.t, x.m || C.says(x.t).pop()) }));
+}
+const atEnd = () => roll().scrollHeight - roll().scrollTop - roll().clientHeight < 80;
+const say = (s, undo, go) => { const x = $('toast'); x.firstChild.textContent = s; $('undo').hidden = !undo; $('see').hidden = !go; $('see').onclick = () => { x.hidden = true; go(); }; x.hidden = false; clearTimeout(say.t); say.t = setTimeout(() => { x.hidden = true; }, undo || go ? 7000 : 3500); };
 const change = (label, f) => { past = C.sortOf(d); f(); draw(true); say(label, true); };
 $('undo').onclick = () => { C.arrange(d, past); if (!isView(fn) && !d.functions.some((f) => f.id === fn)) fn = '*'; ver = null; $('toast').hidden = true; draw(true); };
 
 /* sorting threads */
 const put = (ids, to) => { const inRoom = ids.includes(open); change((ids.length > 1 ? ids.length + ' threads' : 'Moved') + ' to ' + nameOf(to), () => { d.threads.forEach((t) => { if (ids.includes(t.id)) { t.fn = to; t.auto = false; } }); sel.clear(); picking = false; }); if (inRoom && !open) view('list'); };
 $('pick').onclick = () => { picking = !picking; sel.clear(); draw(true); };
-$('moveall').onclick = () => choose('Move to', null, 'Other', '', (to) => put([...sel], to));
-$('move').onclick = () => choose('Move to', d.threads.find((t) => t.id === open).fn, 'Other', '', (to) => put([open], to)); $('away').onclick = () => $('place').close();
-const climb = (e) => { const b = e.target.closest('[data-crumb]'); if (b) { fn = b.dataset.crumb; all(); if (!wide()) document.scrollingElement.scrollTo(0, document.body.dataset.view === 'room' ? 1e6 : 0); } }; $('up').onclick = $('trail').onclick = climb;
-$('talks').onclick = (e) => { const r = e.target.closest('[data-hit]'); if (r) { jump(found(scope)[+r.dataset.hit]); return; } const b = e.target.closest('[data-talk]'); if (!b) return; const id = b.dataset.talk; if (!picking && (e.ctrlKey || e.metaKey)) { picking = true; if (open) sel.add(open); } if (picking) { sel.has(id) ? sel.delete(id) : sel.add(id); draw(true); } else { open = id; ver = null; draw(); view('room'); } };
+$('moveall').onclick = () => choose('Move to', null, 'Ungrouped', '', (to) => put([...sel], to));
+$('move').onclick = () => choose('Move to', d.threads.find((t) => t.id === open).fn, 'Ungrouped', '', (to) => put([open], to)); $('away').onclick = () => $('place').close();
+const climb = (e) => { const b = e.target.closest('[data-crumb]'); if (b) go(b.dataset.crumb, -1); }; $('trail').onclick = climb;
+$('talks').onclick = (e) => { if (e.target.id === 'older') { rows += 300; draw(true); return; } const p = e.target.closest('[data-fn]'); if (p) { go(p.dataset.fn, 1); return; } const r = e.target.closest('[data-hit]'); if (r) { jump(found(scope)[+r.dataset.hit]); return; } const b = e.target.closest('[data-talk]'); if (!b) return; const id = b.dataset.talk; if (!picking && (e.ctrlKey || e.metaKey)) { picking = true; if (open) sel.add(open); } if (picking) { sel.has(id) ? sel.delete(id) : sel.add(id); draw(true); } else { left = scrollY; open = id; ver = null; if (!$('see').hidden) $('toast').hidden = true; draw(); view('room'); if (!wide()) slide(1); } };
 const all = () => { much = 40; open = null; ver = null; draw(); }; $('chat').onclick = () => { all(); view('room'); };
 
 const jump = (h) => { if (!h) return; hit = h; if (d !== h.f) use(h.f); fn = h.t.fn; open = h.t.id; ver = null; picking = false; draw(); view('room'); const el = h.m.kind === 'version' ? document.getElementById('ver-' + h.ref) : h.old ? document.getElementById('first-' + h.ref) : [...$('flow').querySelectorAll('[data-row="' + h.ref + '"]')].pop(); if (el) flash(el); };
@@ -87,14 +138,14 @@ $('useIdeas').onclick = () => { const use = ideas.map((g, i) => ({ ...g, names: 
 
 /* the tree */
 function add(parent) { const f = { id: newId(), name: 'New function', parent }; d.functions.push(f); fn = f.id; rename(); }
-function rename() { editing = fn; open = null; draw(); const i = $('name'); i.focus(); i.select(); let over = false; const end = (keep) => { if (over) return; over = true; const f = d.functions.find((x) => x.id === editing); if (keep && i.value.trim()) f.name = i.value.trim(); editing = null; draw(); }; i.onblur = () => end(true); i.onkeydown = (e) => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); }; }
+function rename() { const id = editing = fn; $('find').value = ''; open = null; draw(); view('list'); const i = $('name'); i.focus(); i.select(); let over = false; const end = (keep) => { if (over) return; over = true; const f = d.functions.find((x) => x.id === id); if (f && keep && i.value.trim()) f.name = i.value.trim(); editing = null; draw(); }; i.onclick = (e) => e.stopPropagation(); i.onblur = () => setTimeout(() => end(true)); i.onkeydown = (e) => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); }; }
 const nest = (id, to) => change(to ? 'Now inside ' + C.leaf(d, to) : 'Now at the top level', () => { d.functions.find((f) => f.id === id).parent = to; });
 const DO = { sub: () => add(fn), ren: () => rename(), into: () => choose('Put ' + C.leaf(d, fn) + ' inside', d.functions.find((f) => f.id === fn).parent, 'Top level', fn, (to) => nest(fn, to)),
-  del: () => change('Removed. Its threads moved one level up.', () => { const f = d.functions.find((x) => x.id === fn); d.threads.forEach((t) => { if (t.fn === fn) { t.fn = f.parent; t.auto = false; } }); d.functions.forEach((x) => { if (x.parent === fn) x.parent = f.parent; }); d.functions.splice(d.functions.indexOf(f), 1); fn = f.parent || '*'; }) };
-$('menu').onclick = (e) => { const b = e.target.closest('[data-do]'); if (b) { $('menu').hidePopover(); DO[b.dataset.do](); } };
-const menu = (b) => { fn = b.dataset.more; open = null; ver = null; draw(); const m = $('menu'), at = document.querySelector('[data-more="' + fn + '"]').getBoundingClientRect(); m.firstChild.textContent = C.leaf(d, fn); m.showPopover(); m.style.left = Math.max(10, Math.min(at.left, innerWidth - m.offsetWidth - 10)) + 'px'; m.style.top = Math.max(10, Math.min(at.bottom + 4, innerHeight - m.offsetHeight - 10)) + 'px'; };
-$('tree').onclick = (e) => { if (e.target.closest('#new')) { add(''); return; } const m = e.target.closest('[data-more]'); if (m) { menu(m); return; } const b = e.target.closest('[data-fn]'); if (!b) return; fn = b.dataset.fn; $('find').value = ''; if (e.detail === 2 && !isView(fn) && wide()) rename(); else { open = null; ver = null; draw(); view('list'); } };
-$('find').oninput = () => { hit = null; draw(true); view('list'); }; $('find').onkeydown = (e) => { if (e.key === 'Enter') jump(found(scope)[0]); }; $('toTree').onclick = () => view('tree'); $('toList').onclick = () => view('list');
+  del: () => change('Removed. Its threads moved one level up.', () => { const f = d.functions.find((x) => x.id === fn); d.threads.forEach((t) => { if (t.fn === fn) { t.fn = f.parent; t.auto = false; } }); d.functions.forEach((x) => { if (x.parent === fn) x.parent = f.parent; }); d.functions.splice(d.functions.indexOf(f), 1); fn = f.parent || '*'; if (!f.parent) view('tree'); }) };
+$('menu').onclick = (e) => { const b = e.target.closest('[data-do]'); if (b) { $('menu').hidePopover(); if (d.functions.some((f) => f.id === fn)) DO[b.dataset.do](); } };
+$('more').onclick = () => { const m = $('menu'), at = $('more').getBoundingClientRect(); m.firstChild.textContent = C.leaf(d, fn); m.showPopover(); m.style.left = Math.max(10, Math.min(at.left, innerWidth - m.offsetWidth - 10)) + 'px'; m.style.top = Math.max(10, Math.min(at.bottom + 4, innerHeight - m.offsetHeight - 10)) + 'px'; };
+$('tree').onclick = (e) => { if (e.target.closest('#new')) { add(''); return; } const b = e.target.closest('[data-fn]'); if (b) { $('find').value = ''; go(b.dataset.fn, 1); } };
+$('find').oninput = () => { hit = null; rows = 150; draw(true); view('list'); }; $('find').onkeydown = (e) => { if (e.key === 'Enter') jump(found(scope)[0]); }; $('toTree').onclick = () => { if (query()) { $('find').value = ''; draw(); view('tree'); } else if (above()) go(above(), -1); else { view('tree'); slide(-1); } }; $('toList').onclick = () => { view('list'); scrollTo({ top: left, behavior: 'instant' }); slide(-1); };
 
 /* versions: rename, remove, drag above another message */
 const ref = C.ref, find = (v) => { const t = d.threads.find((x) => x.items.includes(v)); return t && { t, m: v }; };
@@ -115,7 +166,7 @@ $('flow').onkeydown = (e) => { const b = e.target.closest('.ver'), dir = { Arrow
 $('verbar').onsubmit = (e) => { e.preventDefault(); save(); };
 $('gone').onclick = () => { const m = ver; ver = null; change('Removed ' + m.name.split(' ')[0], () => { const x = find(m); x.t.items.splice(x.t.items.indexOf(m), 1); }); };
 const flash = (el, how) => { el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); };
-$('room').onclick = (e) => { if (!$('dim').hidden) return; if (e.target.id === 'earlier') { const low = roll().scrollHeight - roll().scrollTop; much += 100; draw(true); roll().scrollTop = roll().scrollHeight - low; return; } const c = e.target.closest('[data-cast]'); if (c) { poll(c.closest('[data-row]').dataset.row, c.dataset.cast); return; } const b = e.target.closest('a.go,a[href^="#"],[data-ver],[data-add],[data-open]'); if (!b) return;
+$('room').onclick = (e) => { if (!$('dim').hidden) return; if (e.target.id === 'later') { much += 100; draw(true); return; } const c = e.target.closest('[data-cast]'); if (c) { poll(c.closest('[data-row]').dataset.row, c.dataset.cast); return; } const b = e.target.closest('a.go,a[href^="#"],[data-ver],[data-add],[data-open]'); if (!b) return;
   if (b.className === 'go') { if (DEMO) { e.preventDefault(); say('In the real app this opens the comment at its place in Figma.'); } return; }
   if (b.tagName === 'A') { e.preventDefault(); const to = document.getElementById(b.getAttribute('href').slice(1)); if (to) flash(to); return; }
   if (b.dataset.open) { open = b.dataset.open; ver = null; draw(); return; }
@@ -161,24 +212,25 @@ $('reply').onclick = (e) => { if (DEMO) { e.preventDefault(); say('In the real a
 document.addEventListener('dragstart', (e) => { const b = e.target.closest && e.target.closest('[data-talk],[data-fn]'); drag = !b ? null : b.dataset.talk ? { talks: sel.has(b.dataset.talk) ? [...sel] : [b.dataset.talk] } : { fn: b.dataset.fn }; if (drag) e.dataTransfer.setData('text/plain', 'x'); });
 const clear = () => { document.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop')); document.querySelectorAll('.slot').forEach((x) => x.remove()); };
 const target = (e) => { if (!drag) return null; const f = e.target.closest('[data-fn]');
-  if (!f || f.dataset.fn === '*' || f.dataset.fn === '!') return null; const to = f.dataset.fn; if (drag.talks) return { el: f, cls: 'drop', go: () => put(drag.talks, to) };
+  if (!f || (isView(f.dataset.fn) && f.dataset.fn)) return null; const to = f.dataset.fn; if (drag.talks) return { el: f, cls: 'drop', go: () => put(drag.talks, to) };
   return drag.fn && !C.within(d, drag.fn).includes(to) ? { el: f, cls: 'drop', go: () => nest(drag.fn, to) } : null; };
 document.addEventListener('dragover', (e) => { clear(); const x = target(e); if (x) { e.preventDefault(); x.el.classList.add(x.cls); } });
 document.addEventListener('drop', (e) => { clear(); const x = target(e); if (x) { e.preventDefault(); x.go(); } });
 document.addEventListener('dragend', () => { clear(); drag = null; });
 
-$('share').onclick = () => { const t = d.threads.find((x) => x.id === open); $('s1').textContent = t ? 'This thread: ' + t.frame : 'One thread (open it first)'; $('s2').textContent = isView(fn) && fn ? 'One function (choose it first)' : fn === '' ? 'Everything in Other' : 'This function: ' + nameOf(fn); const r = document.querySelectorAll('[name=what]'); r[0].disabled = !t; r[1].disabled = isView(fn) && fn !== ''; (t ? r[0] : r[1].disabled ? r[2] : r[1]).checked = true; holds(); $('dlg').showModal(); };
+$('share').onclick = () => { const t = d.threads.find((x) => x.id === open); $('s1').textContent = t ? 'This thread: ' + C.title(t) : 'One thread (open it first)'; $('s2').textContent = isView(fn) && fn ? 'One function (choose it first)' : fn === '' ? 'Everything in Ungrouped' : 'This function: ' + nameOf(fn); const r = document.querySelectorAll('[name=what]'); r[0].disabled = !t; r[1].disabled = isView(fn) && fn !== ''; (t ? r[0] : r[1].disabled ? r[2] : r[1]).checked = true; holds(); $('dlg').showModal(); };
 /** What will leave this computer, before it does. */
 const chosen = () => { const w = document.querySelector('[name=what]:checked').value; return w === 'thread' ? { thread: open } : w === 'fn' ? { fn } : 'all'; };
 const holds = () => { const l = C.pick(d, chosen()), m = l.flatMap(C.says), p = new Set(m.map((x) => x.who)).size; $('holds').textContent = 'It will hold ' + m.length + (m.length === 1 ? ' comment' : ' comments') + ' from ' + p + (p === 1 ? ' person' : ' people') + ', with earlier texts and versions.'; };
 $('dlg').onchange = holds;
 const makePage = () => C.sharePage($('hide').checked ? C.hideNames(d) : d, chosen(), { css: DT.css, icon: DT.icon, now: C.local(Date.now()) });
 const shareLink = () => { const w = chosen(); return '/share?file=' + d.key + (w.thread ? '&thread=' + w.thread : w === 'all' ? '' : '&fn=' + w.fn) + ($('hide').checked ? '&names=0' : ''); };
-$('look').onclick = () => { if (DEMO) { const u = URL.createObjectURL(new Blob([makePage()], { type: 'text/html' })); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000); return; } store(); queue.then(() => fetchFile(shareLink() + '&look=1', true)); };
+$('look').onclick = () => { if (DEMO && self !== top) { $('dlg').close(); say('In the app this opens the file. This web demo cannot open new windows.'); return; } if (DEMO) { const u = URL.createObjectURL(new Blob([makePage()], { type: 'text/html' })); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000); return; } store(); queue.then(() => fetchFile(shareLink() + '&look=1', true)); };
 $('no').onclick = () => $('dlg').close();
 /** Lets the browser save a page the engine makes. The Mac app hands it to the normal browser. */
 const fetchFile = (p, look) => { const a = document.createElement('a'); a.href = p + '&k=' + DT.key; a.rel = 'noopener'; if (DT.native || look) a.target = '_blank'; else a.download = ''; document.body.append(a); a.click(); a.remove(); };
 $('make').onclick = () => { const pick = document.querySelector('[name=what]:checked').value; $('dlg').close();
+  if (DEMO && self !== top) { say('In the app this saves one small file. This web demo cannot save files.'); return; }
   if (!DEMO) { store(); queue.then(() => fetchFile(shareLink())); say('Saved. Look in your Downloads folder.'); return; }
   const html = makePage(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   a.download = (pick === 'all' ? d.file : pick === 'fn' ? C.path(d, fn) : C.path(d, d.threads.find((t) => t.id === open).fn)).replace(/[^\p{L}\p{N}]+/gu, '-') + '.html'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say('Saved ' + a.download + ' (' + Math.ceil(html.length / 1024) + ' KB)'); };
@@ -200,7 +252,6 @@ function store() {
 }
 /** Nothing is redrawn while the person is in the middle of something. */
 const calm = () => !busy && !editing && !lift && !drag && !press && $('dim').hidden && $('vote').hidden && !$('menu').matches(':popover-open') && !$('dlg').open && !$('place').open && !$('ideas').open;
-const says = (f) => f.threads.reduce((n, t) => n + C.says(t).length, 0);
 let line = Promise.resolve();
 const pull = (first) => (line = line.then(() => load(first)));
 async function load(first) {
@@ -209,14 +260,14 @@ async function load(first) {
   lost = false; S = fresh;
   if (!S.files.length) { setup(); if ($('settings').open) settings(); return; }
   $('setup').hidden = true; $('app').hidden = false;
-  let news = 0, redraw = first;
+  let redraw = first; const news = [], low = atEnd();
   for (const f of S.files) {
     const i = FILES.findIndex((x) => x.key === f.key), had = FILES[i];
     if ((had && had.rev === f.rev) || !f.rev || !calm()) continue;
     let got; try { got = await call('/api/data?file=' + f.key); } catch (e) { continue; }
     if (!calm()) continue;
     got.base = C.sortOf(got); got.file = f.name;
-    if (had) { news += Math.max(0, says(got) - says(had)); FILES[i] = got; } else FILES.push(got);
+    if (had) { news.push(...C.arrivals(had, got).map((x) => ({ ...x, f: got }))); FILES[i] = got; } else FILES.push(got);
     if (had === d || !d.key) { d = got; ver = ver && d.threads.flatMap((t) => t.items).find((m) => m.id === ver.id) || null; }
     redraw = true;
   }
@@ -226,7 +277,7 @@ async function load(first) {
   const names = FILES.map((f) => '<option value="' + f.key + '">' + esc(f.file) + '</option>').join('');
   if ($('file').dataset.names !== names) { $('file').innerHTML = $('file').dataset.names = names; $('file').value = d.key; }
   if (redraw && calm()) draw(!first);
-  if (news) say(news === 1 ? 'One new comment from Figma' : news + ' new comments from Figma');
+  if (news.length) arrived(news, low);
   live();
 }
 const when = (utc) => { const x = C.local(utc), t = C.local(Date.now()); return x.slice(0, 10) === t.slice(0, 10) ? C.clock(x) : C.day(x) + ' ' + C.clock(x); };
@@ -297,5 +348,13 @@ async function cast(m, key) {
   busy--; f.rev = ''; pull();
 }
 const beat = DEMO ? 0 : setInterval(() => { if (!document.hidden) pull(); }, 4000);
-if (DEMO) draw(); else { document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); }); pull(true); }
+/* the prototype plays what Figma would send. In the app load() does the same, without a button */
+if (DEMO) {
+  let turn = 0; const steps = DT.steps, tell2 = () => { $('stepText').textContent = turn ? steps[turn - 1].tell : 'In the app this happens by itself. Here, press the button.'; $('step').textContent = turn === steps.length ? 'Start again' : steps[turn].button; };
+  $('step').onclick = () => { if (turn === steps.length) { location.reload(); return; } if (!calm()) return;
+    const had = FILES[0], got = JSON.parse(JSON.stringify(had)), x = steps[turn++], low = atEnd(); (x.functions || []).forEach((f) => got.functions.push(f)); if (x.thread) got.threads.push(JSON.parse(JSON.stringify(x.thread)));
+    const t = got.threads.find((y) => y.id === x.on); if (x.say) t.items.push({ ...x.say }); if (x.resolved) t.resolved = x.resolved;
+    FILES[0] = got; if (d === had) d = got; draw(true); arrived(C.arrivals(had, got).map((y) => ({ ...y, f: got })), low); tell2(); };
+  FILES.forEach(seen); draw(); tell2();
+} else { document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); }); pull(true); }
 }

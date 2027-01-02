@@ -350,16 +350,23 @@ $('look').onclick = () => { if (DEMO && self !== top) { $('dlg').close(); say('I
 $('no').onclick = () => $('dlg').close();
 /** Lets the browser save a page the engine makes. The Mac app hands it to the normal browser. */
 const fetchFile = (p, look) => { const a = document.createElement('a'); a.href = p + '&k=' + DT.key; a.rel = 'noopener'; if (DT.native || look) a.target = '_blank'; else a.download = ''; document.body.append(a); a.click(); a.remove(); };
+let looked = null;      /* what was looked at must be what is saved */
 async function prepareShare(look) {
-  const file = d, link = shareLink() + '&prepare=1' + (look ? '&look=1' : '');
+  const file = d, what = shareLink(), w = document.querySelector('[name=what]:checked').value, link = what + '&prepare=1' + (look ? '&look=1' : '');
   $('dlg').close();
   try {
     store();
     await queue;
     if (file.saveError) throw new Error(file.saveError);
-    const ready = await call(link);
+    const ready = !look && looked && looked.what === what && looked.rev !== file.rev ? { changed: true } : await call(link + '&rev=' + encodeURIComponent(file.rev || 'changed'));
+    if (ready.changed) {
+      looked = null; await pull(); if (d.key !== file.key) return;
+      $('share').onclick(); const r = document.querySelector('[name=what][value=' + w + ']'); if (!r.disabled) r.checked = true; holds();
+      $('holds').textContent = 'The history has changed. ' + $('holds').textContent; return;
+    }
     if (!ready.download) throw new Error('Could not prepare the file.');
     fetchFile(ready.download, look);
+    looked = look ? { what, rev: file.rev } : null;
     if (!look) say('Download started');
   } catch (e) { say(e.message); }
 }
@@ -423,9 +430,10 @@ function live() {
   else if (S.trouble || (f && f.problem)) { text = S.trouble || f.problem; bad = true; }
   else if (!S.figma) { text = 'Figma is not connected. See Settings.'; bad = true; }
   else if (S.paused) text = 'Off. Nothing is recorded.';
+  else if (S.files.some((x) => x.unsafe)) { const x = S.files.find((y) => y.unsafe); text = x.name + ' · ' + x.warning; bad = true; }
   else if (f && !f.recording) text = 'Not recorded on this computer';
   else if (!f || !f.at) text = 'Checking Figma…';
-  const auth = !lost && bad && !S.trouble && f && f.token && S.figma;
+  const auth = !lost && !S.trouble && f && f.problem && f.token && S.figma;
   const retry = !lost && !S.trouble && f && f.problem && !auth && S.figma && !S.paused;
   const action = lost || !text ? '' : retry ? 'Check again' : auth ? 'Replace token' : bad ? 'Settings' : S.paused ? 'Turn on' : '';
   b.innerHTML = esc(text) + (action ? ' <u>' + action + '</u>' : '');
@@ -474,10 +482,10 @@ function settings() {
     (at ? ' · Checked ' + when(at) : '') + (failed ? ' · ' + failed + ' failed' : '');
   $('syncNow').hidden = !$('power').checked;
   $('syncNow').textContent = failed ? 'Check again' : 'Check Figma now';
-  $('files').innerHTML = S.files.map((f) => '<div class="row"><span class="grow"><span class="name">' + esc(f.name) + (f.private ? ' · Private' : '') + '</span><small' + (f.warning || f.problem ? ' class="bad"' : '') + '>' + esc(f.warning || f.problem || (x => (x && x.folder ? x.folder + ' · ' : ''))(FILES.find((x) => x.key === f.key)) + f.threads + (f.threads === 1 ? ' comment, ' : ' comments, ') + f.open + ' open') + '</small></span>' + (f.recording ? '<button data-stop="' + esc(f.key) + '" aria-label="Stop recording ' + esc(f.name) + '">Stop</button>' : '<span class="pill">' + (S.ownFolder && !f.private ? 'From the shared folder' : 'Stopped') + '</span>') + '</div>').join('');
+  $('files').innerHTML = S.files.map((f) => '<div class="row"><span class="grow"><span class="name">' + esc(f.name) + (f.private ? ' · Private' : '') + '</span><small' + (f.warning || f.problem ? ' class="bad"' : '') + '>' + esc([f.problem, f.warning].filter(Boolean).join(' · ') || (x => (x && x.folder ? x.folder + ' · ' : ''))(FILES.find((x) => x.key === f.key)) + f.threads + (f.threads === 1 ? ' comment, ' : ' comments, ') + f.open + ' open') + '</small></span>' + (f.recording ? '<button data-stop="' + esc(f.key) + '" aria-label="Stop recording ' + esc(f.name) + '">Stop</button>' : '<span class="pill">' + (S.ownFolder && !f.private ? 'From the shared folder' : 'Stopped') + '</span>') + '</div>').join('');
   const names = [...new Set(FILES.flatMap((f) => f.threads.flatMap((t) => C.says(t).map((m) => m.who))).concat(S.me || []))].sort(), html = '<option value="">Choose your name</option>' + names.map((n) => '<option>' + esc(n) + '</option>').join('');
   if ($('me').dataset.names !== html) $('me').innerHTML = $('me').dataset.names = html; fill('me', S.me);
-  $('voting').checked = S.voting; fill('every', String(S.interval)); $('path').textContent = S.record; $('pickDir').hidden = !S.canPick; $('ownDir').hidden = !S.ownFolder;
+  $('voting').checked = S.voting; fill('every', String(S.interval)); $('path').textContent = S.record; $('pickDir').hidden = !S.canPick; $('ownDir').hidden = $('addTo').hidden = !S.ownFolder;
   $('loginRow').hidden = S.startAtLogin == null; $('login').checked = !!S.startAtLogin; $('forget').hidden = !S.figma; $('ver').textContent = 'DesignTrace ' + S.version;
 }
 const prefs = () => { if (!S) return; settings(); $('settings').showModal(); };
@@ -502,7 +510,7 @@ function chooseCopies(plan) {
   if (!plan.files) return;
   const dialog = $('copyDialog');
   $('destination').textContent = plan.path;
-  $('copyError').textContent = '';
+  $('copyError').textContent = plan.gone ? 'The old folder cannot be reached. Its history stays there.' : '';
   $('copyFiles').innerHTML = plan.files.map((f) => '<label><input type="checkbox" value="' + esc(f.key) + '"' + (plan.empty ? ' checked' : '') + '><span>' + esc(f.name) + (f.folder ? '<br><small>' + esc(f.folder) + '</small>' : '') + '</span></label>').join('');
   $('copyCancel').onclick = () => dialog.close();
   const label = () => { $('copyConfirm').textContent = $('copyFiles').querySelector(':checked') ? 'Copy selected files' : 'Use folder'; };

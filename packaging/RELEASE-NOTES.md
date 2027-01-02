@@ -1,4 +1,8 @@
-**Remember why you designed it that way.** DesignTrace keeps your Figma conversations, sorts them by itself, and lets you find and share the reason behind a design. Open source, local-first, no account, no AI needed. First beta.
+**Remember why you designed it that way.** DesignTrace keeps your Figma conversations, sorts them by itself, and lets you find and share the reason behind a design. Open source, local-first, no account, no AI needed. Beta.
+
+**New in 0.5.1: you can trust what you find months later.** Every text of an edited comment is kept and found, a damaged file or a wrong clock is reported instead of hidden, nothing is copied to a shared folder before you choose, and a file you share holds exactly what you saw. If you have 0.5.0, please replace it; your files and your token are kept.
+
+**Want to try it first?** Download `DesignTrace-0.5.1-demo.html` and open it in a browser on a computer. It is the real screen with made-up comments.
 
 **Which file?**
 

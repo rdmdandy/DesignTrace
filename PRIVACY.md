@@ -17,7 +17,7 @@ removes your emoji on a comment.
 
 - The record is a folder on your computer (`.designtrace/record` in your home
   folder), or a folder you choose. Nothing is copied there before you ticked which
-  files. If you choose a synced or shared folder,
+  files. Files you add later are saved in the chosen folder. If you choose a synced or shared folder,
   everyone with access to it can read the comments, and the company that runs it
   stores them.
 - Your settings and your Figma token stay in `.designtrace` in your home folder,

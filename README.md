@@ -58,7 +58,7 @@ or `DesignTrace.command` (Mac), or run `node cli/designtrace.js`. There is no
 2. **Add a Figma file.** Paste its link.
 
 That is all. To be able to forget about it, switch on **Settings > Start when I log in**:
-DesignTrace records only while it is open. It looks at Figma about every 5 minutes, and
+DesignTrace records only while it is open. It looks at Figma about 5 minutes after the last look, and
 after a break it catches up with everything Figma still has. Figma tokens expire after
 some months. DesignTrace then says so, and you paste a new one under Settings.
 
@@ -111,7 +111,7 @@ another file has new comments. You can add many links at once.
 **With a team.** One person can run DesignTrace and share files. Or everyone runs
 it, and chooses the same synced folder (OneDrive, Dropbox, a network drive) under
 **Settings > Where it is saved**, then ticks which files to copy there. Files that are
-not ticked stay private. Each computer writes only its own files there,
+not ticked stay private; files you add later are saved in the chosen folder. Each computer writes only its own files there,
 so nobody overwrites anybody.
 
 **You are in control.** The icon near the clock (menu bar on a Mac) turns

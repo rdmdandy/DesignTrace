@@ -8,15 +8,16 @@ You can trust what you find months later. An outside review of 0.5.0 led to most
 
 - Every text of an edited comment is shown, found by search and in the shared file and the table,
   not only the first and the last.
-- A version stays in the thread where you put it, also in the table.
+- A version stays in the thread where you put it. In the table it counts for its function, by date.
 - A damaged file in the record is named on the screen and kept. What was readable stays, and
   comments now have a backup.
-- A computer whose clock is ahead no longer wins over newer comments. The screen says so.
+- A computer whose clock is far ahead no longer wins over what Figma says. The screen says so.
 - Undo takes back only what you did, not what a colleague changed in the meantime.
 
 **What leaves your computer**
 
 - Choosing another folder copies nothing before you chose which files. The others stay private.
+  If the old folder is gone, you can still choose another one.
 - "Hide names and Figma links" also removes links written inside comments.
 - "Download started" appears when the file is really ready. An empty file cannot be shared.
 - Entries in a shared folder that are not in order are skipped, and the rest is read.
@@ -30,7 +31,7 @@ You can trust what you find months later. An outside review of 0.5.0 led to most
   refused token asks for a new one.
 - The first file is there to read while the others still load.
 - Status pages are no longer narrowed by a filter from before.
-- Keyboard and screen readers land on the new page. Votes and **Add a version** are easier to press.
+- Keyboard and screen readers are not left on a button that is gone. Votes and **Add a version** are easier to press.
 - Fixed: an error when a colleague removed a version you had open, and an empty page after Undo on a phone.
 
 ## 0.5.0 - 2027-01-02, first beta

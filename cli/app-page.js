@@ -113,7 +113,7 @@ const setup = () => `<main class="setup" id="setup" hidden><p class="msg bad" id
 
 const settings = (demo) => `<dialog id="settings" aria-labelledby="st"><div class="row"><h2 class="grow" id="st" style="margin:0">Settings</h2><button id="closeSettings">Close</button></div>
 <div class="pair"><label class="switch"><input type="checkbox" role="switch" id="power"><span id="powerText"></span></label><button id="syncNow" data-busy="Checking…">Check Figma now</button></div><p class="msg" id="mSync" role="status"></p>
-<h3>Figma files</h3><div class="list" id="files"></div>${linkForm('link2', 'mAdd', 'Add')}<p class="hint">Paste one link, or several at once. Stop means: no longer recorded. What is already saved stays.</p>
+<h3>Figma files</h3><div class="list" id="files"></div>${linkForm('link2', 'mAdd', 'Add')}<p class="hint">Paste one link, or several at once. Stop means: no longer recorded. <span id="addTo" hidden>New files are saved in the shared folder. </span>What is already saved stays.</p>
 <h3>You</h3><div class="pair"><label for="me">Your name in Figma</label><select id="me"></select></div><p class="hint">Your own messages then stand on the right.</p>
 <label class="switch"><input type="checkbox" role="switch" id="voting"><span>Vote from DesignTrace</span></label><p class="hint">Puts ✅, ❌ or 🤔 on the comment in Figma, under your name. Your token then also needs <code>file_comments:write</code>.</p>
 <h3>Where it is saved</h3><p class="hint"><code id="path"></code></p><div class="pair"><button id="pickDir" data-busy="Choose it in the window that opened…">Choose another folder</button><button id="ownDir">Back to the private folder</button></div>

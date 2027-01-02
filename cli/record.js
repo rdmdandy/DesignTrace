@@ -69,6 +69,7 @@ function validate(v, kind) {
         optional(p, ['above'], (x) => Array.isArray(x) && x.every(string)))) places[k] = fields(p, ['frame', 'above', 'heading', 'near', 'gone']);
   });
   if (valid(Array.isArray(v.comments))) v.comments.forEach((c) => {
+    if (object(c) && c.created === '') c = { ...c, created: c.firstSeen };      /* 0.5.0 could save one without a date */
     if (!valid(object(c) && id(c.id) && id(c.threadId) && string(c.author) && date(c.created) &&
         date(c.firstSeen) && date(c.lastChanged) && ['live', 'missing'].includes(c.state) &&
         optional(c, ['resolved', 'before'], (x) => x === '' || date(x)) &&
@@ -169,7 +170,7 @@ class Record {
     if (had && !had.unread && had.stamp === stamp) return had;
     let names = [], name = '', folder = '', unread = 0;
     try { names = fs.readdirSync(this.dir(key)).sort(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-    let warning = '';
+    let warning = '', kept = '';
     const warn = (n) => { unread++; warning ||= 'Could not read all of ' + n + '.'; };
     const sources = new Set(names);
     for (const file of this.readable.keys()) {
@@ -180,7 +181,7 @@ class Record {
     sources.forEach((n) => {
       const kind = /^(figma|sorted)-.*\.json$/.exec(n);
       if (!kind) {
-        if (/^(figma|sorted)-.*\.broken-\d+$/.test(n)) warning ||= 'Damaged file kept: ' + n.replace(/\.broken-\d+$/, '.json');
+        if (/^(figma|sorted)-.*\.broken-\d+$/.test(n)) kept ||= 'Damaged file kept: ' + n.replace(/\.broken-\d+$/, '.json');
         return;
       }
       const { value: v, bad } = this.read(path.join(this.dir(key), n), kind[1]);
@@ -200,7 +201,7 @@ class Record {
         if (!old || x[1] > old[1] || (x[1] === old[1] && n > old[2])) sorted.set(k, [x[0], x[1], n]);
       });
     });
-    return (this.cache[key] = { stamp, name, folder, comments, sorted, log, places, unread, warning });
+    return (this.cache[key] = { stamp, name, folder, comments, sorted, log, places, unread, warning, kept });
   }
 
   /**
@@ -216,7 +217,10 @@ class Record {
     if (folder == null) folder = own.folder || '';
     const corrected = d.raw.filter((c) => prev[c.id] && Date.parse(prev[c.id].lastChanged) > Date.parse(now));
     corrected.forEach((c) => { c.lastChanged = now; });
-    const same = !corrected.length && own.name === name && (own.folder || '') === folder && !Object.keys(places).length && !d.events.length && d.raw.every((r) => { const p = prev[r.id]; return p && p.nodeId === r.nodeId; });
+    /* everyone's copies together may say something older, from a clock that was ahead. What Figma says now wins */
+    const joined = this.load(key).comments, stale = d.raw.filter((c) => { const m = c.state === 'live' && prev[c.id] && joined.get(c.id); return m && (m.texts.at(-1)[1] !== c.message || (m.resolved || '') !== c.resolved || m.state !== 'live'); });
+    stale.forEach((c) => { c.lastChanged = now; });
+    const same = !corrected.length && !stale.length && own.name === name && (own.folder || '') === folder && !Object.keys(places).length && !d.events.length && d.raw.every((r) => { const p = prev[r.id]; return p && p.nodeId === r.nodeId; });
     const count = (type) => d.events.filter((e) => e.type === type).length;
     const news = { comments: count('New comment'), replies: count('Reply'), edited: count('Edited'), resolved: count('Resolved'), reopened: count('Reopened'), gone: count('No longer in Figma'), votes: count('Reaction added') + count('Reaction removed') };
     if (same && fs.existsSync(this.mine(key, 'figma'))) return news;
@@ -245,6 +249,11 @@ class Record {
       const x = all.get(k);
       return x && x[1] === expected && x[2] === path.basename(this.mine(key, 'sorted'));
     });
+    /* a function that someone else has used since stays */
+    if (expected) {
+      const used = new Set(); all.forEach((x, k) => { if (x[0] && !keys.includes(k) && (/^t\./.test(k) || /^f\..*\.parent$/.test(k))) used.add(x[0]); });
+      keys = keys.filter((k) => !(patch[k] === null && k.startsWith('f.') && used.has(k.split('.')[1])));
+    }
     if (!keys.length) return { skipped: true };
     const own = this.own(key, 'sorted') || { v: 1, set: {} };
     let at = now || Date.now();
@@ -290,12 +299,14 @@ class Record {
   copyTo(root, keys) {
     keys.forEach((key) => {
       if (path.dirname(this.dir(key)) === root) return;
-      ['figma', 'sorted'].forEach((kind) => {
-        const from = this.mine(key, kind), to = path.join(root, key, path.basename(from));
-        if (!fs.existsSync(from)) return;
-        fs.mkdirSync(path.dirname(to), { recursive: true });
-        if (fs.lstatSync(path.dirname(to)).isSymbolicLink()) throw new Error('Choose a folder without shortcuts.');
-        fs.copyFileSync(from, fs.existsSync(to) ? to.replace(/\.json$/, '-' + crypto.randomBytes(6).toString('hex') + '.json') : to, fs.constants.COPYFILE_EXCL);
+      /* ours, and the copies of ours that an earlier change of folder put beside them: together they are the history */
+      const ours = new RegExp('^(figma|sorted)-' + this.device + '(-[a-z0-9]+)?\\.json$'), list = (at) => { try { return fs.readdirSync(at).filter((n) => ours.test(n)); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } };
+      const from = this.dir(key), to = path.join(root, key), had = list(to).map((n) => fs.readFileSync(path.join(to, n), 'utf8'));
+      list(from).forEach((n) => {
+        if (had.includes(fs.readFileSync(path.join(from, n), 'utf8'))) return;
+        fs.mkdirSync(to, { recursive: true });
+        if (fs.lstatSync(to).isSymbolicLink()) throw new Error('Choose a folder without shortcuts.');
+        fs.copyFileSync(path.join(from, n), path.join(to, fs.existsSync(path.join(to, n)) ? n.replace(/^(\w+)-.*$/, '$1-' + this.device + '-' + crypto.randomBytes(6).toString('hex') + '.json') : n), fs.constants.COPYFILE_EXCL);
       });
     });
   }

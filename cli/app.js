@@ -133,8 +133,8 @@ function startApp(cfg, opts) {
         const d = rec.chat(k, s.me || '');
         const record = rec.load(k);
         out.rev = record.stamp;
-        if (record.warning) { out.warning = record.warning; trouble ||= d.file + ' · ' + record.warning; }
-        if (!mine.has(k)) { if (!d.threads.length && !record.warning && !out.private) return null; out.name = d.file; }
+        out.warning = record.warning || record.kept; out.unsafe = !!record.warning;
+        if (!mine.has(k)) { if (!d.threads.length && !out.warning && !out.private) return null; out.name = d.file; }
         out.threads = d.threads.length;
         out.open = d.threads.filter((t) => !t.resolved && t.items.some((m) => m.kind === 'say' && !m.gone)).length;
       } catch (e) { out.problem = trouble || e.message; }
@@ -160,11 +160,12 @@ function startApp(cfg, opts) {
       if (!is.isDirectory()) throw new Error('This is a file, not a folder: ' + to);
     } else fs.mkdirSync(to, { recursive: true, mode: 0o700 });
     const rec = cfg.record, active = new Map(cfg.settings.files.map((f) => [f.figmaKey, f.name]));
-    const keys = [...new Set([...active.keys(), ...rec.keys().filter((k) => ['figma', 'sorted'].some((kind) => fs.existsSync(rec.mine(k, kind))))])];
+    let found, gone = false; try { found = rec.keys(); } catch (e) { found = [...rec.private]; gone = true; }      /* the old folder is not there: one can still leave it */
+    const keys = [...new Set([...active.keys(), ...found.filter((k) => ['figma', 'sorted'].some((kind) => fs.existsSync(rec.mine(k, kind))))])];
     if (!Array.isArray(copy)) {
       const empty = !fs.readdirSync(to, { withFileTypes: true }).some((d) => d.isDirectory() && figma.KEY.test(d.name) &&
         fs.readdirSync(path.join(to, d.name)).some((n) => /^(figma|sorted)-.*\.json/.test(n)));
-      return { path: to, empty, files: keys.map((key) => ({ key, name: active.get(key) || rec.load(key).name || key, folder: rec.load(key).folder })) };
+      return { path: to, empty, gone, files: keys.filter((key) => !gone || rec.private.has(key)).map((key) => ({ key, name: active.get(key) || rec.load(key).name || key, folder: rec.load(key).folder })) };
     }
     const selected = keys.filter((k) => copy.includes(k)), privateKeys = keys.filter((k) => !copy.includes(k));
     const probe = path.join(to, '.designtrace-' + crypto.randomBytes(4).toString('hex') + '.tmp');
@@ -214,6 +215,11 @@ function startApp(cfg, opts) {
     return { key: file.figmaKey };
   }
 
+  /* adding a file and changing the folder never overlap: a file must not land in a folder it was not chosen for */
+  let turn = Promise.resolve();
+  const alone = (f) => { const p = turn.then(f); turn = p.catch(() => {}); return p; };
+  const change = (dir, copy) => alone(async () => { if (running) await running; return useFolder(dir, copy); });
+
   const actions = {
     '/api/token': async (b) => {
       const token = String(b.token || '').trim();
@@ -227,7 +233,7 @@ function startApp(cfg, opts) {
       if (cfg.settings.files.length) syncNow().catch(() => {});
     },
     /* one link, or many pasted at once */
-    '/api/add': async (b) => {
+    '/api/add': (b) => alone(async () => {
       const links = String(b.link || '').match(/https?:\/\/\S+?(?=https?:\/\/|[\s,;]|$)/gi) || [];
       if (links.length < 2) return addOne(String(b.link || ''));
       const out = { key: '', added: 0, had: 0, failed: [], skipped: Math.max(0, links.length - 100), retry: [] };
@@ -238,7 +244,7 @@ function startApp(cfg, opts) {
       out.retry.push(...links.slice(100));
       if (!out.key) out.error = out.failed[0];
       return out;
-    },
+    }),
     /* only stops reading Figma. What was recorded stays in the folder */
     '/api/remove': async (b) => { setting((s) => { s.files = s.files.filter((f) => f.figmaKey !== b.key); }); delete status[b.key]; },
     '/api/sync': async () => {
@@ -247,11 +253,11 @@ function startApp(cfg, opts) {
     },
     '/api/edit': async (b) => { const k = fileOf(b.file), was = cfg.record.stamp(k); const result = cfg.record.sort(k, b.patch, undefined, b.expected); return { ...result, was, rev: cfg.record.stamp(k) }; },
     '/api/vote': vote,
-    '/api/folder': async (b) => { if (running) await running; return useFolder(b.path, b.copy); },
+    '/api/folder': async (b) => change(b.path, b.copy),
     '/api/pick-folder': async () => {
       if (!opts.pickFolder) throw new Error('Type the path of the folder instead.');
       const dir = await opts.pickFolder();
-      if (dir) { if (running) await running; return useFolder(dir); }
+      if (dir) return change(dir);
     },
     '/api/settings': async (b) => {
       if (b.interval != null && !INTERVALS.includes(Number(b.interval))) throw new Error('Choose 5, 10, 15, 30 or 60 minutes.');
@@ -315,6 +321,7 @@ function startApp(cfg, opts) {
         const name = safeName(what === 'all' ? shown.file : C.path(shown, what.thread ? list[0].fn : what.fn)) + '.html';
         const html = C.sharePage(shown, what, { ...page.share, now: C.local(Date.now()) }), headers = q('look') ? {} : attach(name);
         if (q('prepare')) {
+          if (q('rev') && q('rev') !== cfg.record.load(d.key || q('file')).stamp) return send(200, { changed: true });      /* not what the person saw */
           const id = crypto.randomBytes(16).toString('hex');
           prepared.set(id, { html, headers });
           setTimeout(() => prepared.delete(id), 60000).unref();

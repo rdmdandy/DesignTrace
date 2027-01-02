@@ -75,7 +75,7 @@ test('05 damaged records keep readable history and a warning', async (t) => {
   fs.writeFileSync(file, '{');
   const s = await b.state();
   assert.equal(s.files[0]?.threads, 1);
-  assert.match(s.trouble, /figma-.*json/);
+  assert.match(s.files[0].warning, /figma-.*json/); assert.ok(s.files[0].unsafe);
   assert.equal(r.chat(KEY).threads[0].items[0].text, 'two');
   assert.equal(JSON.parse(fs.readFileSync(file + '.bak')).comments[0].texts[0][1], 'one');
   see(r, 'three', 3);
@@ -130,7 +130,7 @@ test('09 future observations cannot override current evidence', async (t) => {
   see(r, 'current', 2);
   see(new Record(r.root, 'peer'), 'stale', 50000);
   assert.equal(r.chat(KEY).threads[0].items[0].text, 'current');
-  assert.match((await b.state()).trouble, /clock/i);
+  assert.match((await b.state()).files[0].warning, /clock/i);
   assert.equal(C.search(r.chat(KEY), 'stale').length, 1);
 });
 test('12 mixed records keep valid entries only', () => {
@@ -195,9 +195,9 @@ test('11 retry network failures and reserve token recovery for refusals', () => 
 
 test('07 a failed queued edit stops the download', async () => {
   const messages = [], file = {};
-  const prepare = Function('d', 'shareLink', '$', 'store', 'queue', 'say', 'call',
+  const prepare = Function('document', 'looked', 'd', 'shareLink', '$', 'store', 'queue', 'say', 'call',
     screen.slice(screen.indexOf('async function prepareShare'), screen.indexOf("$('make').onclick")) + 'return prepareShare(false);');
-  await prepare(file, () => '/share', () => ({ close() {} }), () => {},
+  await prepare({ querySelector: () => ({ value: 'all' }) }, null, file, () => '/share', () => ({ close() {} }), () => {},
     Promise.resolve().then(() => { file.saveError = 'Disk full'; }), (s) => messages.push(s), assert.fail);
   assert.deepEqual(messages, ['Disk full']);
 });
@@ -281,4 +281,73 @@ test('a long comment shows the part that was found', () => {
 
 test('a status page is never narrowed by a filter from before', () => {
   assert.match(screen, /const go = \(id, dir\) => \{ if \(STATUS\.includes\(id\)\) show = \$\('show'\)\.value = 'all';/);
+});
+
+/* from the last check before the release */
+test('a file that is being added never lands in a folder chosen in the meantime', async (t) => {
+  const { cfg, w, b, app } = await open(t), team = tempFolder(); w.comment('Amy', 'private remark', { frame: '1:1' });
+  let go; const wait = new Promise((r) => { go = r; }), real = w.fetch; let held = 0;
+  app.close(); const two = await startApp(cfg, { loop: false, fetchImpl: async (...a) => { if (/comments$/.test(a[0])) { held++; await wait; } return real(...a); } }); t.after(() => two.close());
+  const c = browser(two.url), adding = c.post('/api/add', { link: LINK }); while (!held) await new Promise((r) => setTimeout(r, 5));
+  const moving = c.post('/api/folder', { path: team, copy: [] }); await new Promise((r) => setTimeout(r, 30)); go(); await adding; await moving;
+  assert.ok(!fs.existsSync(path.join(team, KEY)), 'nothing in the team folder');
+  assert.equal((await c.state()).files[0].threads, 1, 'and still there for this person');
+});
+
+test('moving home and on to another folder takes the whole history along', () => {
+  const home = freshConfig().record, a = tempFolder(), b = tempFolder(), reader = (root) => new Record(root, 'reader');
+  see(home, 'first', 1); home.copyTo(a, [KEY]);
+  const inA = new Record(a, home.device); see(inA, 'second', 2); inA.copyTo(home.root, [KEY]);
+  const back = new Record(home.root, home.device); back.copyTo(b, [KEY]); back.copyTo(b, [KEY]);
+  for (const root of [home.root, b]) assert.deepEqual(reader(root).chat(KEY).threads[0].items[0].revisions.map((x) => x.text), ['first', 'second']);
+  assert.equal(fs.readdirSync(path.join(b, KEY)).length, 2, 'the same copy is not made twice');
+});
+
+test('a comment from a clock that was ahead does not come back when time has caught up', (t) => {
+  const r = freshConfig().record, now = Date.parse(at(3)), iso = (n) => new Date(n).toISOString();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const seen = (rec, text, n) => rec.seen(KEY, 'File', [{ id: '1', created_at: at(1), message: text }], {}, iso(n));
+  seen(new Record(r.root, 'peer', true), 'old text', now + 3600000); seen(r, 'new text', now);
+  const shown = () => r.chat(KEY).threads[0].items[0].text; assert.equal(shown(), 'new text');
+  t.mock.timers.setTime(now + 3660000); r.cache = {}; seen(r, 'new text', Date.now());
+  assert.equal(shown(), 'new text'); r.cache = {}; assert.equal(shown(), 'new text');
+  const stamp = r.stamp(KEY); seen(r, 'new text', Date.now() + 1000); assert.equal(r.stamp(KEY), stamp, 'and then nothing is written any more');
+});
+
+test('undoing a new function keeps it when a colleague has used it', () => {
+  const r = freshConfig().record, two = new Record(r.root, 'peer'); see(r, 'text', 1);
+  const made = r.sort(KEY, { 'f.abc.name': 'Mine', 'f.abc.parent': '' }); two.sort(KEY, { 't.1': 'abc' });
+  assert.equal(r.sort(KEY, { 'f.abc.name': null, 'f.abc.parent': null }, undefined, made.written).skipped, true);
+  assert.equal(r.chat(KEY).threads[0].fn, 'abc');
+  const mine = r.sort(KEY, { 'f.def.name': 'Two', 'f.def.parent': '', 't.1': 'def' });
+  assert.equal(r.sort(KEY, { 'f.def.name': null, 'f.def.parent': null, 't.1': 'abc' }, undefined, mine.written).skipped, false, 'its own use is undone with it');
+  assert.ok(!r.chat(KEY).functions.some((f) => f.name === 'Two'));
+});
+
+test('a comment that 0.5.0 saved without a date is still read', () => {
+  const r = freshConfig().record; see(r, 'kept', 1);
+  const file = r.mine(KEY, 'figma'), v = JSON.parse(fs.readFileSync(file)); v.comments[0].created = ''; fs.writeFileSync(file, JSON.stringify(v));
+  const again = new Record(r.root, 'other'); assert.equal(again.chat(KEY).threads[0].items[0].text, 'kept'); assert.equal(again.load(KEY).warning, '');
+});
+
+test('a folder that is gone can be left', async (t) => {
+  const { cfg, b } = await open(t), team = tempFolder(); see(cfg.record, 'text', 1);
+  await b.post('/api/folder', { path: team, copy: [KEY] }); fs.renameSync(team, team + '-away');
+  assert.ok((await b.state()).trouble);
+  const plan = await b.post('/api/folder', { path: '' }); assert.equal(plan.gone, true);
+  await b.post('/api/folder', { path: '', copy: [] }); const s = await b.state();
+  assert.equal(s.trouble, ''); assert.equal(s.files[0].threads, 1, 'the private copy is still there');
+});
+
+test('a damaged file that was kept does not hide that the token expired', async (t) => {
+  const { cfg, w, b } = await open(t); w.comment('Amy', 'text', { frame: '1:1' }); await b.post('/api/add', { link: LINK });
+  fs.writeFileSync(cfg.record.mine(KEY, 'figma'), '{'); await b.post('/api/sync', {}); w.fail = 403; await b.post('/api/sync', {});
+  const s = await b.state(); assert.equal(s.trouble, ''); assert.match(s.files[0].problem, /token/); assert.match(s.files[0].warning, /kept/); assert.ok(!s.files[0].unsafe);
+});
+
+test('what is saved is what was seen: a comment in between asks again', async (t) => {
+  const { cfg, b } = await open(t); see(cfg.record, 'one', 1); const rev = (await b.state()).files[0].rev, link = '/share?prepare=1&file=' + KEY + '&rev=';
+  assert.ok((await (await b.get(link + rev)).json()).download);
+  see(cfg.record, 'two', 2); assert.deepEqual(await (await b.get(link + rev)).json(), { changed: true });
+  assert.ok((await (await b.get(link + (await b.state()).files[0].rev)).json()).download);
 });

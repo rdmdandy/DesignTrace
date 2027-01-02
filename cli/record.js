@@ -48,7 +48,7 @@ const fields = (x, names) => Object.fromEntries(names.filter((k) => Object.hasOw
 const id = (x) => string(x) && /^\d{1,40}$/.test(x);
 const node = (x) => string(x) && /^[A-Za-z0-9:;-]{1,200}$/.test(x) && !Object.hasOwn(Object.prototype, x);
 const date = (x) => string(x) && /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?Z$/.test(x) &&
-  Number.isFinite(Date.parse(x)) && new Date(x).toISOString().slice(0, 10) === x.slice(0, 10);
+  new Date(x).getUTCDate() === +x.slice(8, 10);      /* 30 February is no day */
 
 /** Read only fields in the record format. Links are always rebuilt from validated ids. */
 function validate(v, kind) {
@@ -89,10 +89,12 @@ function validate(v, kind) {
   return { value: { v: 1, name: string(v.name) ? v.name : '', folder: string(v.folder) ? v.folder : '', places, comments, log }, bad };
 }
 
+const print = (file) => { const s = fs.statSync(file); return s.size + ' ' + s.mtimeMs + ' ' + s.ino; };
+
 class Record {
   /** root: the folder. device: this computer's random number. make: create the folder when it is missing (only for our own standard folder). */
   constructor(root, device, make, local, privateKeys) {
-    this.readable = new Map();
+    this.readable = new Map(); this.checked = new Map();
     this.local = local;
     this.private = new Set(privateKeys);
     this.root = root; this.device = device; this.make = make; this.cache = {}; this.edits = {};
@@ -122,8 +124,10 @@ class Record {
   read(file, kind, writing = false) {
     let result;
     try {
+      const is = print(file);                                          /* read and checked before, and not touched since */
+      if (this.checked.get(file) === is) return { value: this.readable.get(file), bad: false };
       result = validate(parse(file), kind);
-      if (!result.bad) { this.readable.set(file, result.value); return result; }
+      if (!result.bad) { this.readable.set(file, result.value); this.checked.set(file, is); return result; }
     } catch (e) {
       if (writing && e.code && e.code !== 'ENOENT') throw new Error('Cannot read ' + path.basename(file) + '.');
     }
@@ -159,7 +163,7 @@ class Record {
     const file = this.mine(key, kind);
     if (fs.existsSync(file)) save(file + '.bak', parse(file));
     save(file, value);
-    this.readable.set(file, validate(value, kind).value);
+    this.readable.set(file, value); this.checked.delete(file);
     this.edits[key] = (this.edits[key] || 0) + 1;
   }
 
@@ -255,7 +259,7 @@ class Record {
       keys = keys.filter((k) => !(patch[k] === null && k.startsWith('f.') && used.has(k.split('.')[1])));
     }
     if (!keys.length) return { skipped: true };
-    const own = this.own(key, 'sorted') || { v: 1, set: {} };
+    const own = { v: 1, set: {}, ...this.own(key, 'sorted') };
     let at = now || Date.now();
     all.forEach((x) => { if (x[1] >= at) at = x[1] + 1; });          /* a colleague's clock may be ahead */
     own.set = { ...own.set };

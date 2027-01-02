@@ -351,3 +351,13 @@ test('what is saved is what was seen: a comment in between asks again', async (t
   see(cfg.record, 'two', 2); assert.deepEqual(await (await b.get(link + rev)).json(), { changed: true });
   assert.ok((await (await b.get(link + (await b.state()).files[0].rev)).json()).download);
 });
+
+test('a save that fails leaves nothing half done in memory, and the newest text survives damage', () => {
+  const r = freshConfig().record; see(r, 'one', 1); r.sort(KEY, { 'f.abc.name': 'Kept' }); r.load(KEY); r.own(KEY, 'sorted');
+  const write = r.write; r.write = () => { throw new Error('Disk full'); };
+  assert.throws(() => r.sort(KEY, { 'f.def.name': 'Never saved' }), /Disk full/); r.write = write;
+  r.sort(KEY, { 'f.ghi.name': 'Later' });
+  assert.deepEqual(r.chat(KEY).functions.map((f) => f.name).sort(), ['Kept', 'Later']);
+  see(r, 'two', 2); fs.writeFileSync(r.mine(KEY, 'figma'), '{');
+  assert.equal(r.chat(KEY).threads[0].items[0].text, 'two');
+});

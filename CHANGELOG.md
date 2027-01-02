@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 - first beta
+## 0.5.0 - 2027-01-02, first beta
 
 DesignTrace is a different app now. **Remember why you designed it that way.**
 

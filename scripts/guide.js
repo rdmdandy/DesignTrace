@@ -35,8 +35,8 @@ const PAGES = [
   ['Who it is for', `<p class="big">For everyone who has to explain a design, now or in six months.</p>
     <table class="who"><thead><tr><th>You are</th><th>You ask, or get asked</th><th>You do this</th></tr></thead><tbody>
     <tr><td>Product designer</td><td>"Which feedback led to v3?"</td><td>Open the function and read down to v3</td></tr>
-    <tr><td>Product manager</td><td>"What is still open before we build?"</td><td>Filter: Still open</td></tr>
-    <tr><td>Design lead or manager</td><td>"Why do we have this design?"</td><td>Open Decisions, or the file someone shared</td></tr>
+    <tr><td>Product manager</td><td>"What is still open before we build?"</td><td>Open Status, then Open</td></tr>
+    <tr><td>Design lead or manager</td><td>"Why do we have this design?"</td><td>Open Status, then Decisions, or the file someone shared</td></tr>
     <tr><td>Engineer</td><td>"Was this agreed, and by whom?"</td><td>Look at the votes under the message</td></tr>
     <tr><td>New team member</td><td>"What was tried before?"</td><td>Search design history</td></tr></tbody></table>
     <p class="soft">Only the person who runs DesignTrace installs anything. Reviewers keep commenting in Figma, and a shared file opens in any browser. It works with Figma Design files, not with FigJam, Slides or Make.</p>`],
@@ -57,7 +57,7 @@ const PAGES = [
     <tr><td>Checkout</td><td>Card form v2</td><td>I cannot find the CVV field.</td></tr><tr><td>Checkout</td><td>Card form, mobile</td><td>This row is too narrow.</td></tr><tr><td>Checkout</td><td>Promo code</td><td>Do we still need this?</td></tr></tbody></table>
     <p>"v2", "mobile" or "copy" at the end is left out, so all drawings of one thing stay together.</p></div>${arrow}
     <div><ul class="tree"><li><b>Checkout</b></li><li><span>Card form</span><small>2 threads</small></li><li><span>Promo code</span><small>1 thread</small></li></ul></div></div>
-    <div class="facts"><p><b>Only "Frame 12"?</b> Then the biggest text on it is used. If that says nothing either, the thread is under Ungrouped. You find it by searching all the same.</p><p><b>Name it in Figma</b> and press Check Figma now in Settings: the thread moves by itself.</p><p><b>Want it different?</b> Drag a thread or a function, or rename it in its ⋯ menu. What you sorted by hand stays.</p></div>`],
+    <div class="facts"><p><b>Only "Frame 12"?</b> Then the biggest text on it is used. If that says nothing either, the thread is under Ungrouped. You find it by searching all the same.</p><p><b>Name it in Figma</b> and press Check Figma now in Settings: the thread moves by itself.</p><p><b>Want it different?</b> Open a function and press the pen to choose its threads. What you sorted by hand stays.</p></div>`],
 
   ['Find it, share it', `<div class="two even"><div class="os"><h2>Search design history</h2><p>In one conversation, one Figma file or all of them. Try:</p>
     <div class="tags"><span>cvv mobile</span><span>amy</span><span>v2</span><span>4 March</span><span>04/03/2026</span><span>resolved</span><span>promo code</span></div>

@@ -12,10 +12,10 @@ macOS 12 or later. Node.js is inside every download; nothing else to install.
 
 **First open on a Mac.** The app is not signed with a paid Apple developer account, so macOS asks you to confirm once: right-click DesignTrace in Applications and choose **Open** (macOS 12 to 14), or open it once and then choose **System Settings > Privacy & Security > Open Anyway** (macOS 15 and later).
 
-**Then** two steps on the screen: a Figma token with two read permissions, and the link of a Figma file.
+**Then** two steps on the screen: a Figma token with three read permissions (the screen names them), and the link of a Figma file.
 
 **Coming from 0.4 or older?** Quit it, open this one. Your files and your Figma token are kept. Google is no longer used: your sheets stay as they are, and are not updated any more.
 
-Full instructions: `README.md`. What changed: `CHANGELOG.md`.
+Full instructions: [README](https://github.com/rdmdandy/DesignTrace#readme). What changed: [CHANGELOG](https://github.com/rdmdandy/DesignTrace/blob/main/CHANGELOG.md).
 
 These builds were made and started on real Mac and Windows machines by GitHub Actions. Few people have used it with their own Figma files yet, so please open an issue if something behaves differently for you.

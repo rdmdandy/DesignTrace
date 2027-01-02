@@ -5,16 +5,16 @@
 **Remember why you designed it that way.**
 
 You design in Figma, people comment, you change things, someone resolves the
-thread. A month later the design is still there, but the reason is gone.
+thread. Months later the design is still there, but the reason is gone.
 DesignTrace keeps the conversations and sorts them by itself, so you can find
 the reason again and show it to someone else.
 
 **Keep designing. We'll remember why.**
 
-![DesignTrace: the functions on the left, the threads of one function in the middle, and their conversation with versions on the right](docs/images/app.png)
+![DesignTrace: functions on the left, the threads of one function in the middle, and one conversation with its version, votes and decision on the right](docs/images/app.png)
 
-- **Nothing to keep up.** No filing, no queue to empty. Threads are sorted by the page, section and artboard names you already use in Figma.
-- **Search design history.** Words, people, versions, dates, functions, also in text that was edited later.
+- **Nothing to keep up.** No filing, no list to empty. Threads are sorted by the page, section and artboard names you already use in Figma.
+- **Search design history.** Words, people, versions, dates and functions, in one file or all of them.
 - **Share history.** One small file that opens in any browser, for the person who asks "why is it like this?"
 - **Yours to keep.** Open source and local-first. The record is a folder on your computer. No account, no server, no AI needed, no cost.
 
@@ -54,50 +54,56 @@ or `DesignTrace.command` (Mac), or run `node cli/designtrace.js`. There is no
 1. **Connect Figma.** In Figma: **Settings > Security > Generate new token**. Tick `file_comments:read`, `file_content:read` and `file_metadata:read`, nothing else, and paste the token in the app. With these three ticks it can read and cannot change anything.
 2. **Add a Figma file.** Paste its link.
 
-That is all. DesignTrace looks at Figma every 5 minutes while it is open. After
-a break it catches up with everything Figma still has.
+That is all, and you can forget about it. DesignTrace looks at Figma every 5 minutes
+while it is open. After a break it catches up with everything Figma still has. Figma
+tokens expire: DesignTrace tells you, and you paste a new one under Settings.
+
+## Come back months later
+
+Type what you remember, even a whole question. You get the closest comments with
+their date, and the conversation around them: who said what, which version, and
+what was decided.
+
+![Search for "why did we move the cvv": three results on the left, the conversation with the decision on the right](docs/images/search.png)
+
+- **Try** `cvv mobile`, `amy`, `v2`, `04/03/2026`, `4 March` or `resolved`, in one thread, one file or all files. One typo is forgiven.
+- **No word left in memory?** Open **Status > Decisions** and look through them.
+- **Someone needs to see it?** Press the share icon. One thread, one function or the whole file becomes one HTML file. Look at it first, and hide names if you want. It holds no scripts and does not update. Anyone who has the file can read it.
 
 ## How it works
+
+**Two ways to look.** **Status** lists all comments, and those that are open, hold a
+decision or are resolved. **Functions** lists the same comments by what they are about.
 
 **It sorts by itself.** A comment on the artboard "Card form" in the section
 "Checkout" lands under Checkout > Card form. Endings such as "v2", "mobile" or
 "copy" are left out, so all drawings of one thing stay together. If an artboard
 has no real name ("Frame 12"), the biggest text on it is used. If that says
-nothing either, the thread is under **Ungrouped**: nothing is lost, and you do not
-have to do anything about it. Give the artboard a name in Figma and press
-**Check Figma now** in Settings, and it moves.
+nothing either, the thread is under **Ungrouped**. Nothing is lost, and search
+finds it all the same.
 
-**You can correct it, if you want.** Rename a function with its pen: on a phone slide
-the row to the left, with a mouse point at it. Move a thread with the folder icon at
-its top. What you sorted by hand stays that way.
+**Correct the sorting, if you want.** What you sorted by hand stays that way.
 
-**Two ways to look.** **Status** lists all comments, and those that are open, hold a
-decision or are resolved. **Functions** lists the same comments by what they are about.
-
-**Correct the sorting, if you want.** In a function, the pen opens a sheet from the right:
-tick the threads that belong in it, untick those that do not. Ungrouped is listed first.
-
-**Many files.** Press the name of the file at the top: your files are there in their
-Figma folders, the latest on top, with a search above them. A pink dot says that
-another file has new comments. Under **Add a Figma file** you can paste many links at once.
+| To | Do this |
+|---|---|
+| Choose the threads of a function | Open it, press the pen, and tick or untick threads. Ungrouped is listed first |
+| Move one thread | Open it and press the folder icon at its top |
+| Rename a function | Point at its row and press the pen. On a touch screen, slide the row to the left |
+| Let Figma do it | Name the artboard in Figma, then **Settings > Check Figma now** |
 
 **Read it top down.** Each thread shows the conversation with its replies, votes
-and state, and links back to its place in Figma. **Add a version** puts v1, v2,
-v3 between the messages; click it to rename, drag it to move. The text of a
-comment always comes from Figma and cannot be edited here. If someone edited a
-comment, the earlier text is kept.
+and state, and links back to its place in Figma. The text always comes from
+Figma and cannot be edited here. If someone edited a comment, the earlier text is kept.
 
-**Search design history.** In one thread, one file or all files: `cvv mobile`,
-`amy`, `v2`, `04/03/2026`, `4 March`, `resolved`. The words may be in different
-messages of the thread, and one typo is forgiven. If no comment has all the words,
-the closest are shown, so a whole question such as `why did we move the cvv` works too.
+**Versions.** **Add a version** puts v1, v2, v3 between the messages. Click it to
+rename it, drag it to move it.
 
 **Decisions.** A reply in Figma that starts with `Decision:` is shown under
 Decisions. A reply that starts with `AI update:` is marked as written by an AI.
 
-**Share history.** Share one conversation, one function or the whole file as one
-HTML file. You can look at it first and hide the names of people. It holds no
-scripts and does not update. Anyone who has the file can read it.
+**Many files.** Press the name of the file at the top. Your files are there in their
+Figma folders, the latest on top, with a search above them. A pink dot says that
+another file has new comments. You can add many links at once.
 
 **With a team.** One person can run DesignTrace and share files. Or everyone runs
 it, and chooses the same synced folder (OneDrive, Dropbox, a network drive) under

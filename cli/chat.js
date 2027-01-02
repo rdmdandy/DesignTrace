@@ -113,23 +113,26 @@
   function search(d, q) {
     const look = words(q).map(stem);
     if (!look.length) return [];
-    const go = (has, few) => { const full = [], part = [], some2 = [];
-      d.threads.forEach((t) => {
-        const place = (t.frame + ' ' + trail(d, t.fn).map((f) => f.name).join(' ') + (t.resolved ? ' resolved' : ' open')).toLowerCase(), rows = [];
-        t.items.forEach((m) => { if (m.kind === 'version') rows.push({ m, text: m.name, at: m.at, old: false, all: ('version ' + m.name + ' ' + dated(m.at)).toLowerCase() + ' ' + place });
-          else [[m.text, m.edited || m.at, false]].concat(m.was ? [[m.was, m.at, true]] : []).forEach(([text, at, old]) => rows.push({ m, text, at, old, all: (m.who + ' ' + text + ' ' + (old ? '' : (m.reactions || []).map((r) => r.who).join(' ')) + ' ' + dated(at)).toLowerCase() + ' ' + place })); });
-        const whole = rows.map((r) => r.all).join(' ');
-        if (few) { const n = look.filter((w) => w.length > 2 && has(whole, w)).length, top = n ? Math.max(...rows.map((r) => look.filter((w) => w.length > 2 && has(r.all, w)).length)) : 0; rows.filter((r) => top && look.filter((w) => w.length > 2 && has(r.all, w)).length === top).slice(0, 2).forEach((r) => some2.push({ t, m: r.m, text: r.text, at: r.at, old: r.old, ref: ref(t, r.m), loose: n })); return; }
+    /* every text is prepared once, then looked through up to three times */
+    const text = (all) => ({ all, get words() { const w = ' ' + this.all.split(/[^\p{L}\p{N}]+/u).join(' ') + ' '; Object.defineProperty(this, 'words', { value: w }); return w; } }), names = new Map(), late = (a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
+    const book = d.threads.map((t) => {
+      if (!names.has(t.fn)) names.set(t.fn, trail(d, t.fn).map((f) => f.name).join(' '));
+      const place = (t.frame + ' ' + names.get(t.fn) + (t.resolved ? ' resolved' : ' open')).toLowerCase(), rows = [], add = (m, said, at, old, before, after) => rows.push({ hit: { t, m, text: said, at, old, ref: ref(t, m) }, own: text((said + ' ' + (m.who || '') + ' ' + dated(at)).toLowerCase()), it: text((before + ' ' + said + ' ' + after + ' ' + dated(at)).toLowerCase() + ' ' + place) });
+      t.items.forEach((m) => { if (m.kind === 'version') add(m, m.name, m.at, false, 'version', ''); else { add(m, m.text, m.edited || m.at, false, m.who, (m.reactions || []).map((r) => r.who).join(' ')); if (m.was) add(m, m.was, m.at, true, m.who, ''); } });
+      return { rows, whole: text(rows.map((r) => r.it.all).join(' ')) };
+    });
+    const go = (has) => { const full = [], part = [];
+      book.forEach(({ rows, whole }) => {
         if (!look.every((w) => has(whole, w))) return;
-        const hits = rows.filter((r) => look.every((w) => has(r.all, w)));
-        const some = hits.length ? hits : rows.filter((r) => look.some((w) => has((r.text + ' ' + (r.m.who || '') + ' ' + dated(r.at)).toLowerCase(), w)));
-        some.forEach((r) => (hits.length ? full : part).push({ t, m: r.m, text: r.text, at: r.at, old: r.old, ref: ref(t, r.m) }));
+        const hits = rows.filter((r) => look.every((w) => has(r.it, w)));
+        if (hits.length) full.push(...hits.map((r) => r.hit)); else part.push(...rows.filter((r) => look.some((w) => has(r.own, w))).map((r) => r.hit));
       });
-      const late = (a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
-      const most = Math.max(0, ...some2.map((x) => x.loose)); if (few) return some2.filter((x) => x.loose === most).sort(late);
       return full.sort(late).concat(part.sort(late)); };
-    const typo = (s, w) => holds(s, w) || (w.length > 3 && !/\d/.test(w) && s.split(/[^\p{L}\p{N}]+/u).some((x) => near(x, w))), found = go(holds), almost = found.length ? found : go(typo);
-    return almost.length || look.length < 2 ? almost : go(holds, true);
+    const exact = (s, w) => holds(s.all, w), found = go(exact); if (found.length) return found;
+    const all = new Set(book.flatMap((x) => x.whole.words.split(' '))), alike = new Map(look.map((w) => [w, w.length > 3 && !/\d/.test(w) ? [...all].filter((x) => near(x, w)).map((x) => ' ' + x + ' ') : []]));
+    const almost = go((s, w) => exact(s, w) || alike.get(w).some((x) => s.words.includes(x))); if (almost.length || look.length < 2) return almost;
+    const big = look.filter((w) => w.length > 2), many = (s) => big.filter((w) => exact(s, w)).length, held = book.map((x) => many(x.whole)), most = held.reduce((a, n) => Math.max(a, n), 0);
+    return !most ? [] : book.flatMap(({ rows }, i) => { if (held[i] !== most) return []; const n = rows.map((r) => many(r.it)), top = Math.max(...n); return rows.filter((r, j) => top && n[j] === top).slice(0, 2).map((r) => ({ ...r.hit, loose: most })); }).sort(late);
   }
   const decision = (t) => says(t).filter((m) => DECISION.test(m.text) && !m.gone).pop(), decided = (t) => !!decision(t);
   /** The same threads without anyone's name, for people outside the team. Names inside the text go too. */

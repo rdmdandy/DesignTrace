@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+
+- **Search is faster in big files.** A whole question over 8,000 comments held the screen for
+  0.3 seconds on a desktop, now under 0.1. The results are the same.
+
 ## 0.5.0 - 2027-01-02, first beta
 
 DesignTrace is a different app now. **Remember why you designed it that way.**

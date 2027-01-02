@@ -22,6 +22,9 @@ the reason again and show it to someone else.
 > real Figma file, but few people have used it yet. If something behaves
 > differently for you, please open an issue, without real comments or tokens.
 
+**Try it first.** Download the [demo](https://github.com/rdmdandy/DesignTrace/releases/download/v0.5.0/DesignTrace-0.5.0-demo.html)
+and open it in a browser on a computer. It is the real screen with made-up comments; nothing is installed or saved.
+
 **New here?** [`docs/guide.html`](docs/guide.html) is a short visual guide. Download
 it and open it in a browser, or open it in the app under Settings.
 

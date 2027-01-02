@@ -23,7 +23,7 @@ const count = (id) => { const is = inside(id); return d.threads.filter((t) => is
 const crowd = new WeakMap(), people = (f) => { if (!crowd.has(f)) crowd.set(f, C.people(f)); return crowd.get(f); };
 /* search: a list of comments, in this thread, this file or all files */
 const lit = (s, q = query()) => { const w = C.words(q).map((x) => x.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')); return w.length ? s.split(new RegExp('(' + w.join('|') + ')', 'gi')).map((x, i) => i % 2 ? '<mark>' + esc(x) + '</mark>' : esc(x)).join('') : esc(s); };
-const found = (where) => (where === 'all' ? FILES : [d]).flatMap((f) => C.search({ ...f, threads: f.threads.filter((t) => fits(t) && (where !== 'thread' || t.id === open)) }, query()).map((h) => ({ ...h, f }))).filter((h, i, all) => !h.loose || h.loose === Math.max(...all.map((x) => x.loose || 99)));
+const results = new Map(), found = (where) => { const k = [where, show, open, d.key, query()].join('\n'); if (!results.has(k)) { const all = (where === 'all' ? FILES : [d]).flatMap((f) => C.search({ ...f, threads: f.threads.filter((t) => fits(t) && (where !== 'thread' || t.id === open)) }, query()).map((h) => ({ ...h, f }))), best = all.reduce((n, h) => Math.max(n, h.loose || 99), 0); results.set(k, all.filter((h) => (h.loose || 99) === best)); } return results.get(k); };
 const loose = (list) => (list.length && list[0].loose ? '<p class="closest">No comment has all of these words. Closest:</p>' : ''), dayOf = (at) => '<span class="when">' + C.day(at) + '</span>';
 /* a page with nothing on it says why, and offers the next step as a button */
 const empty = (text, ...acts) => '<div class="empty"><p>' + text + '</p>' + acts.filter(Boolean).map(([k, label]) => (k === 'figma' ? '<a class="button" href="https://www.figma.com/design/' + (DEMO ? 'MadeUpExampleFile' : esc(d.key)) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : '<button data-next="' + k + '">' + label + '</button>')).join('') + '</div>', FIGMA = ['figma', 'Open the file in Figma ↗'];
@@ -70,6 +70,7 @@ function paintTree() {
   $('tree').innerHTML = side === 'status' ? pages(views(STATUS)) : pages(views(['']).concat(C.kids(d, '').map((f) => page(f.id, f.name, f.id === root)))) + (d.functions.length ? '' : '<p class="hint">Functions appear by themselves, from the names in Figma.</p>') + '<button id="new">+ New function</button>';
 }
 function paint() {
+  results.clear();   /* one search for each look, not one for each place that needs its result */
   if (!isView(fn) && !d.functions.some((f) => f.id === fn)) fn = '*';   /* renamed in Figma, or removed on another computer */
   paintTree(); $('fileName').textContent = d.file || 'Figma file';
   const list = shown(), q = query(), name = nameOf(fn), up = C.trail(d, fn).slice(0, -1); if (!list.some((t) => t.id === open)) open = null; if (scope === 'thread' && !open) scope = 'file'; sel = new Set([...sel].filter((id) => list.some((t) => t.id === id)));

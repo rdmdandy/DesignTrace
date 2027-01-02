@@ -57,9 +57,10 @@ or `DesignTrace.command` (Mac), or run `node cli/designtrace.js`. There is no
 1. **Connect Figma.** In Figma: **Settings > Security > Generate new token**. Tick `file_comments:read`, `file_content:read` and `file_metadata:read`, nothing else, and paste the token in the app. With these three ticks it can read and cannot change anything.
 2. **Add a Figma file.** Paste its link.
 
-That is all, and you can forget about it. DesignTrace looks at Figma every 5 minutes
-while it is open. After a break it catches up with everything Figma still has. Figma
-tokens expire: DesignTrace tells you, and you paste a new one under Settings.
+That is all. To be able to forget about it, switch on **Settings > Start when I log in**:
+DesignTrace records only while it is open. It looks at Figma about every 5 minutes, and
+after a break it catches up with everything Figma still has. Figma tokens expire after
+some months. DesignTrace then says so, and you paste a new one under Settings.
 
 ## Come back months later
 
@@ -82,8 +83,7 @@ decision or are resolved. **Functions** lists the same comments by what they are
 "Checkout" lands under Checkout > Card form. Endings such as "v2", "mobile" or
 "copy" are left out, so all drawings of one thing stay together. If an artboard
 has no real name ("Frame 12"), the biggest text on it is used. If that says
-nothing either, the thread is under **Ungrouped**. Nothing is lost, and search
-finds it all the same.
+nothing either, the thread is under **Ungrouped**, and search finds it all the same.
 
 **Correct the sorting, if you want.** What you sorted by hand stays that way.
 
@@ -126,6 +126,7 @@ if you ask it to.
 ## What it cannot do
 
 - Figma keeps no history of edits. A comment that was edited or deleted before DesignTrace saw it, or between two checks, cannot be recovered.
+- It records while it is open. What is edited or deleted while your computer is off is not seen.
 - Figma does not say who resolved a thread, only when.
 - Only Figma Design files and their branches. FigJam, Slides and Make are refused for now.
 - Figma cannot list "all my files" for a token, so you add each file by its link.
@@ -142,7 +143,8 @@ tell them. See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md).
 
 Turn off "Start when I log in", quit, and delete the app. Delete the folder
 `.designtrace` in your home folder too if you want the record and the token
-gone. Delete the token in Figma under Settings > Security.
+gone. If you chose another folder for the record, such as a synced one, a copy is in
+there too. Delete the token in Figma under Settings > Security.
 
 **Coming from 0.4 or older?** Those versions wrote to Google Sheets. Your sheets
 stay as they are, but are no longer updated. Your files and Figma token are kept.

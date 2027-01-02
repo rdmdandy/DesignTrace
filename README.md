@@ -18,11 +18,11 @@ the reason again and show it to someone else.
 - **Share history.** One small file that opens in any browser, for the person who asks "why is it like this?"
 - **Yours to keep.** Open source and local-first. The record is a folder on your computer. No account, no server, no AI needed, no cost.
 
-> **Status: 0.5.0, first beta.** It is tested with made-up data and has read one
+> **Status: 0.5.1, beta.** It is tested with made-up data and has read one
 > real Figma file, but few people have used it yet. If something behaves
 > differently for you, please open an issue, without real comments or tokens.
 
-**Try it first.** Download the [demo](https://github.com/rdmdandy/DesignTrace/releases/download/v0.5.0/DesignTrace-0.5.0-demo.html)
+**Try it first.** Download the [demo](https://github.com/rdmdandy/DesignTrace/releases/download/v0.5.1/DesignTrace-0.5.1-demo.html)
 and open it in a browser on a computer. It is the real screen with made-up comments; nothing is installed or saved.
 
 **New here?** [`docs/guide.html`](docs/guide.html) is a short visual guide. Download
@@ -72,7 +72,7 @@ what was decided.
 
 - **Try** `cvv mobile`, `amy`, `v2`, `04/03/2026`, `4 March` or `resolved`, in one thread, one file or all files. One typo is forgiven.
 - **No word left in memory?** Open **Status > Decisions** and look through them.
-- **Someone needs to see it?** Press the share icon. One thread, one function or the whole file becomes one HTML file. Look at it first, and hide names if you want. It holds no scripts and does not update. Anyone who has the file can read it.
+- **Someone needs to see it?** Press the share icon. One thread, one function or the whole file becomes one HTML file. Look at it first. You can hide names and Figma links, but a name written inside a comment can remain. It holds no scripts and does not update. Anyone who has the file can read it.
 
 ## How it works
 
@@ -96,7 +96,7 @@ nothing either, the thread is under **Ungrouped**, and search finds it all the s
 
 **Read it top down.** Each thread shows the conversation with its replies, votes
 and state, and links back to its place in Figma. The text always comes from
-Figma and cannot be edited here. If someone edited a comment, the earlier text is kept.
+Figma and cannot be edited here. If someone edited a comment, every text DesignTrace saw is kept.
 
 **Versions.** **Add a version** puts v1, v2, v3 between the messages. Click it to
 rename it, drag it to move it.
@@ -110,7 +110,8 @@ another file has new comments. You can add many links at once.
 
 **With a team.** One person can run DesignTrace and share files. Or everyone runs
 it, and chooses the same synced folder (OneDrive, Dropbox, a network drive) under
-**Settings > Where it is saved**. Each computer writes only its own files there,
+**Settings > Where it is saved**, then ticks which files to copy there. Files that are
+not ticked stay private. Each computer writes only its own files there,
 so nobody overwrites anybody.
 
 **You are in control.** The icon near the clock (menu bar on a Mac) turns

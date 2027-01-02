@@ -47,40 +47,53 @@
     return edit ? `<button class="ver" id="ver-${esc(v.ref)}" data-ver="${esc(v.ref)}"><span class="grab">${GRIP}</span><span>${inner}</span></button>` : `<span class="ver" id="ver-${esc(v.ref)}">${inner}</span>`; }).join('') + `<span class="date">${esc(day(at))}</span></span></div>`;
 
   function bubble(r, before, d, all, edit) {
-    const m = r.m, ai = AI.test(m.text), text = r.old ? m.was : m.text, spot = edit ? `${r.old || m.gone ? '' : ' data-vote tabindex="0"'} data-row="${esc(r.ref)}" data-at="${esc(r.at)}"` : '', id = r.old ? ` id="first-${esc(r.ref)}"` : '';
+    const m = r.m, text = r.text, ai = AI.test(text), spot = edit ? `${r.old || m.gone ? '' : ' data-vote tabindex="0"'} data-row="${esc(r.ref)}" data-at="${esc(r.at)}"` : '', id = r.old ? ` id="first-${esc(r.ref)}"` : '';
     const vote = r.old ? '' : votes(m).map((v) => { const mine = v.who.includes(d.me), inner = `${v.sign} <span class="sr">${v.name}: </span>${esc(v.who.join(', '))}`; return edit && !m.gone ? `<button class="vote${mine ? ' me' : ''}" data-cast="${v.key}" aria-pressed="${mine}" title="${mine ? 'Take your vote back' : v.name + ' too'}">${inner}</button>` : `<span class="vote" title="${v.name}">${inner}</span>`; }).join('');
-    const foot = (m.gone ? 'No longer in Figma · ' : '') + (r.old ? 'First text · ' : '');
-    const up = m.was && !r.old ? `<a class="up" href="#first-${esc(r.ref)}">↑ Edited. See the first text</a>` : '';
-    if (DECISION.test(m.text) && !r.old) return `<div class="note"${spot}><b>Decision</b><span class="txt">${esc(text.replace(DECISION, ''))}</span>${up}<small>${esc(foot + m.who + ' · ' + clock(r.at))}</small>${vote}</div>`;
+    const time = (r.index ? 'Edited ' : '') + clock(r.at);
+    const foot = (r.future ? 'Check clock · ' : '') + (m.gone ? 'No longer in Figma · ' : '') + (r.old ? (r.index ? 'Earlier text · ' : 'First text · ') : '');
+    const up = m.was != null && !r.old ? `<a class="up" href="#first-${esc(r.ref)}">↑ Edited. See the first text</a>` : '';
+    if (DECISION.test(m.text) && !r.old) return `<div class="note"${spot}><b>Decision</b><span class="txt">${esc(text.replace(DECISION, ''))}</span>${up}<small>${esc(foot + m.who + ' · ' + time)}</small>${vote}</div>`;
     const mine = m.who === d.me && !ai, more = before && !before.old && !r.old && before.m.who === m.who && !ai && !AI.test(before.m.text) && !DECISION.test(before.m.text);
     return `<div class="say${mine ? ' mine' : ''}${more ? ' more' : ''}${ai ? ' ai' : ''}${r.old ? ' old' : ''}"${spot}${id}>${mine ? '' : `<span class="av ${ai ? 'ai' : 't' + tone(m.who, all)}" aria-hidden="true">${ai ? '✦' : esc(initials(m.who))}</span>`}` +
-      `<div class="bub${m.gone ? ' gone' : ''}">${more ? '' : `<b>${ai ? 'AI update' : esc(m.who)}</b>`}<span class="txt">${esc(text.replace(AI, ''))}</span>${up}<small>${esc(foot + (ai ? 'posted by ' + m.who + ' · ' : '') + clock(r.at))}</small>${vote ? `<span class="votes">${vote}</span>` : ''}</div></div>`;
+      `<div class="bub${m.gone ? ' gone' : ''}">${more ? '' : `<b>${ai ? 'AI update' : esc(m.who)}</b>`}<span class="txt">${esc(r.old ? text : text.replace(AI, ''))}</span>${up}<small>${esc(foot + (ai ? 'posted by ' + m.who + ' · ' : '') + time)}</small>${vote ? `<span class="votes">${vote}</span>` : ''}</div></div>`;
   }
 
+  /** Older chat data only has the first and last texts. */
+  function revisions(m) {
+    if (m.revisions) return m.revisions;
+    const current = { at: m.edited || m.at, utc: m.editedUtc || m.utc, text: m.text };
+    return m.was != null ? [{ at: m.at, utc: m.utc, text: m.was }, current] : [current];
+  }
+  const revisionRef = (t, m, i) => ref(t, m) + (i ? ':' + i : '');
   /** Threads one after the other, as one chat. A date is written once, also across threads. */
   function flow(d, threads, o) {
     const edit = o && o.edit, all = people(d), solo = threads.length === 1 && !(o && o.heads);
-    let today = '', out = '', wait = [];
+    let today = '', out = '';
     threads.forEach((t) => {
       const rows = [];
-      t.items.forEach((m) => { const id = ref(t, m); if (m.was) rows.push({ m, ref: id, at: m.at, old: true }); rows.push({ m, ref: id, at: m.edited || m.at }); });
-      rows.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
+      t.items.forEach((m) => {
+        if (m.kind === 'version') { rows.push({ m, ref: ref(t, m), at: m.at, utc: m.utc }); return; }
+        const list = revisions(m);
+        list.forEach(({ text, at, utc, future }, index) => {
+          const old = index < list.length - 1;
+          rows.push({ m, ref: revisionRef(t, m, old ? index : 0), at, utc, text, old, index, future });
+        });
+      });
+      rows.sort((x, y) => (x.utc && y.utc ? Date.parse(x.utc) - Date.parse(y.utc) : x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
       let before = null, head = !solo;
       const part = o && o.fn != null && (t.fn || '') !== o.fn && leaf(d, t.fn) !== t.frame ? `<span class="leaf">${esc(leaf(d, t.fn))}</span>` : '';
       const heads = () => { if (head) out += edit ? `<button class="where" data-open="${esc(t.id)}">${part}${esc(t.frame || 'No frame')} ›</button>` : `<p class="where">${esc(t.frame || 'No frame')}</p>`; head = false; };
-      const late = [];
+      let wait = [];
       rows.forEach((r) => {
-        if (r.m.kind === 'version') { late.push(r); return; }
-        wait.push(...late.splice(0));
+        if (r.m.kind === 'version') { wait.push(r); return; }
         if (r.at.slice(0, 10) !== today || wait.length) { out += line(r.at, wait, edit); today = r.at.slice(0, 10); wait = []; before = null; }
         heads(); out += bubble(r, before, d, all, edit); before = r;
       });
+      if (wait.length) { today = wait[0].at.slice(0, 10); out += line(wait[0].at, wait, edit); }
       heads();
       const s = state(t), when = t.resolved ? (t.resolved.slice(0, 10) === today ? '' : day(t.resolved) + ', ') + clock(t.resolved) : '';
       out += `<p class="receipt ${s.cls}${before && before.m.who === d.me && !AI.test(before.m.text) && !DECISION.test(before.m.text) ? ' right' : ''}">${esc(t.resolved ? '✓ Resolved in Figma · ' + when + (s.ai ? ' · updated by AI' : '') : s.ai ? '✦ Updated by AI · still open' : t.before ? 'Open again · was resolved ' + day(t.before) : 'Still open')}${figma(t)}${edit ? `<button class="addver" data-add="${esc(t.id)}">+ Add a version</button>` : ''}</p>`;
-      wait.push(...late);
     });
-    if (wait.length) out += line(wait[0].m.at, wait, edit);
     return `<div class="chat">${out}</div>`;
   }
 
@@ -117,8 +130,15 @@
     const text = (all) => ({ all, get words() { const w = ' ' + this.all.split(/[^\p{L}\p{N}]+/u).join(' ') + ' '; Object.defineProperty(this, 'words', { value: w }); return w; } }), names = new Map(), late = (a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
     const book = d.threads.map((t) => {
       if (!names.has(t.fn)) names.set(t.fn, trail(d, t.fn).map((f) => f.name).join(' '));
-      const place = (t.frame + ' ' + names.get(t.fn) + (t.resolved ? ' resolved' : ' open')).toLowerCase(), rows = [], add = (m, said, at, old, before, after) => rows.push({ hit: { t, m, text: said, at, old, ref: ref(t, m) }, own: text((said + ' ' + (m.who || '') + ' ' + dated(at)).toLowerCase()), it: text((before + ' ' + said + ' ' + after + ' ' + dated(at)).toLowerCase() + ' ' + place) });
-      t.items.forEach((m) => { if (m.kind === 'version') add(m, m.name, m.at, false, 'version', ''); else { add(m, m.text, m.edited || m.at, false, m.who, (m.reactions || []).map((r) => r.who).join(' ')); if (m.was) add(m, m.was, m.at, true, m.who, ''); } });
+      const place = (t.frame + ' ' + names.get(t.fn) + (t.resolved ? ' resolved' : ' open')).toLowerCase(), rows = [], add = (m, said, at, old, before, after, index) => rows.push({ hit: { t, m, text: said, at, old, ref: revisionRef(t, m, old ? index : 0) }, own: text((said + ' ' + (m.who || '') + ' ' + dated(at)).toLowerCase()), it: text((before + ' ' + said + ' ' + after + ' ' + dated(at)).toLowerCase() + ' ' + place) });
+      t.items.forEach((m) => {
+        if (m.kind === 'version') return add(m, m.name, m.at, false, 'version', '');
+        const list = revisions(m);
+        list.forEach((v, i) => {
+          const old = i < list.length - 1;
+          add(m, v.text, v.at, old, m.who, old ? (i ? '' : dated(m.at)) : (m.reactions || []).map((r) => r.who).join(' '), i);
+        });
+      });
       return { rows, whole: text(rows.map((r) => r.it.all).join(' ')) };
     });
     const go = (has) => { const full = [], part = [];
@@ -137,10 +157,14 @@
   const decision = (t) => says(t).filter((m) => DECISION.test(m.text) && !m.gone).pop(), decided = (t) => !!decision(t);
   /** The same threads without anyone's name, for people outside the team. Names inside the text go too. */
   function hideNames(d) {
-    const who = [...new Set(d.threads.flatMap((t) => says(t).flatMap((m) => [m.who].concat((m.reactions || []).map((r) => r.who)))).concat(d.me || []))], as = new Map(who.map((n, i) => [n, 'Person ' + (i + 1)]));
+    const who = [...new Set(d.threads.flatMap((t) => says(t).flatMap((m) => [m.who].concat((m.reactions || []).map((r) => r.who)))).concat(d.me || []).filter(Boolean))], as = new Map(who.map((n, i) => [n, 'Person ' + (i + 1)]));
     const parts = who.flatMap((n) => [[n, as.get(n)]].concat(n.split(/\s+/).filter((x) => x.length > 2 && x !== n).map((x) => [x, as.get(n)]))).sort((a, b) => b[0].length - a[0].length), plain = (n) => n.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&');
-    const each = parts.length ? new RegExp('(?<![\\p{L}\\p{N}])(' + parts.map((x) => plain(x[0])).join('|') + ')(?![\\p{L}\\p{N}])', 'giu') : null, find = new Map(parts.map((x) => [x[0].toLowerCase(), x[1]])), clean = (s) => (s && each ? s.replace(each, (x) => find.get(x.toLowerCase()) || 'Someone') : s);
-    return { ...d, me: '', file: clean(d.file), functions: d.functions.map((f) => ({ ...f, name: clean(f.name) })), threads: d.threads.map((t) => ({ ...t, frame: clean(t.frame), link: '', items: t.items.map((m) => (m.kind === 'version' ? { ...m, name: clean(m.name) } : { ...m, who: as.get(m.who), text: clean(m.text), ...(m.was ? { was: clean(m.was) } : {}), reactions: (m.reactions || []).map((r) => ({ ...r, who: as.get(r.who) })) })) })) };
+    const each = parts.length ? new RegExp('(?<![\\p{L}\\p{N}])(' + parts.map((x) => plain(x[0])).join('|') + ')(?![\\p{L}\\p{N}])', 'giu') : null, find = new Map(parts.map((x) => [x[0].toLowerCase(), x[1]])), clean = (s) => {
+      if (!s) return s;
+      const stripped = s.replace(/(?:https?:\/\/)?(?:[\w-]+\.)*figma\.com\b(?:[/?#][^\s<>"']*)?/gi, '[link removed]');
+      return each ? stripped.replace(each, (x) => find.get(x.toLowerCase()) || 'Someone') : stripped;
+    };
+    return { ...d, me: '', file: clean(d.file), functions: d.functions.map((f) => ({ ...f, name: clean(f.name) })), threads: d.threads.map((t) => ({ ...t, frame: clean(t.frame), link: '', items: t.items.map((m) => (m.kind === 'version' ? { ...m, name: clean(m.name) } : { ...m, who: as.get(m.who), text: clean(m.text), ...(m.revisions ? { revisions: m.revisions.map((v) => ({ ...v, text: clean(v.text) })) } : {}), ...(m.was ? { was: clean(m.was) } : {}), reactions: (m.reactions || []).map((r) => ({ ...r, who: as.get(r.who) })) })) })) };
   }
   /** What a thread is called: the first words of its first comment. Several threads on one artboard then do not look the same. */
   const title = (t) => { const m = says(t)[0], s = m ? m.text.replace(AI, '').replace(DECISION, '').replace(/\s+/g, ' ').trim() : ''; return !s ? t.frame : s.length > 90 ? s.slice(0, 90).replace(/\s+\S*$/, '') + '…' : s; };
@@ -229,6 +253,6 @@
 `;
   }
 
-  const api = { title, newest, since, arrivals, words, decision, decided, hideNames, autoId, SEND, ref, local, clock, sortOf, arrange, changes, esc, flow, jumps, VOTES, votes, cast, state, says, kids, within, path, trail, leaf, pick, search, start, sharePage, initials, people, tone, day };
+  const api = { revisions, title, newest, since, arrivals, words, decision, decided, hideNames, autoId, SEND, ref, local, clock, sortOf, arrange, changes, esc, flow, jumps, VOTES, votes, cast, state, says, kids, within, path, trail, leaf, pick, search, start, sharePage, initials, people, tone, day };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DTChat = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

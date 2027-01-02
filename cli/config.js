@@ -52,8 +52,8 @@ class Config {
   }
   get standardFolder() { return this.file('record'); }
   get record() {
-    const chosen = this.settings.record, root = chosen || this.standardFolder;
-    if (!this.open || this.open.root !== root) this.open = new Record(root, this.device, !chosen);
+    const { record: chosen, privateKeys = [] } = this.settings, root = chosen || this.standardFolder;
+    if (!this.open || this.open.root !== root) this.open = new Record(root, this.device, !chosen, this.standardFolder, privateKeys);
     return this.open;
   }
 }

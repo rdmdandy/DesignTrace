@@ -1,9 +1,37 @@
 # Changelog
 
-## Not released yet
+## 0.5.1 - 2027-01-02, beta
 
-- **Search is faster in big files.** A whole question over 8,000 comments held the screen for
-  0.3 seconds on a desktop, now under 0.1. The results are the same.
+You can trust what you find months later. An outside review of 0.5.0 led to most of this.
+
+**The history**
+
+- Every text of an edited comment is shown, found by search and in the shared file and the table,
+  not only the first and the last.
+- A version stays in the thread where you put it, also in the table.
+- A damaged file in the record is named on the screen and kept. What was readable stays, and
+  comments now have a backup.
+- A computer whose clock is ahead no longer wins over newer comments. The screen says so.
+- Undo takes back only what you did, not what a colleague changed in the meantime.
+
+**What leaves your computer**
+
+- Choosing another folder copies nothing before you chose which files. The others stay private.
+- "Hide names and Figma links" also removes links written inside comments.
+- "Download started" appears when the file is really ready. An empty file cannot be shared.
+- Entries in a shared folder that are not in order are skipped, and the rest is read.
+
+**Every day**
+
+- Search is faster in big files: a whole question over 8,000 comments held a desktop screen for
+  0.3 seconds, now under 0.1. A long comment shows the part that was found.
+- After pasting several links you see which were added. The others stay in the field to try again.
+- Settings shows the last check that worked. Network trouble offers **Check again**; only a
+  refused token asks for a new one.
+- The first file is there to read while the others still load.
+- Status pages are no longer narrowed by a filter from before.
+- Keyboard and screen readers land on the new page. Votes and **Add a version** are easier to press.
+- Fixed: an error when a colleague removed a version you had open, and an empty page after Undo on a phone.
 
 ## 0.5.0 - 2027-01-02, first beta
 

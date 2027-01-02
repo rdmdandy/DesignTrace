@@ -126,13 +126,15 @@ function startApp(cfg, opts) {
   const state = () => {
     const s = cfg.settings, rec = cfg.record, mine = new Map(s.files.map((f) => [f.figmaKey, f]));
     let keys = [], trouble = '';
-    try { keys = rec.keys(); } catch (e) { trouble = e.message; }
+    try { keys = rec.keys(); } catch (e) { trouble = e.message; keys = [...rec.private, ...Object.keys(rec.cache)]; }
     const files = [...new Set([...mine.keys(), ...keys])].map((k) => {
-      const out = { key: k, name: mine.has(k) ? mine.get(k).name : 'Figma file ' + k.slice(0, 6), recording: mine.has(k), rev: '', threads: 0, open: 0, ...(status[k] || {}) };
+      const out = { key: k, name: mine.has(k) ? mine.get(k).name : 'Figma file ' + k.slice(0, 6), recording: mine.has(k), private: rec.private.has(k), rev: '', threads: 0, open: 0, ...(status[k] || {}) };
       try {
         const d = rec.chat(k, s.me || '');
-        out.rev = rec.load(k).stamp;
-        if (!mine.has(k)) { if (!d.threads.length) return null; out.name = d.file; }
+        const record = rec.load(k);
+        out.rev = record.stamp;
+        if (record.warning) { out.warning = record.warning; trouble ||= d.file + ' · ' + record.warning; }
+        if (!mine.has(k)) { if (!d.threads.length && !record.warning && !out.private) return null; out.name = d.file; }
         out.threads = d.threads.length;
         out.open = d.threads.filter((t) => !t.resolved && t.items.some((m) => m.kind === 'say' && !m.gone)).length;
       } catch (e) { out.problem = trouble || e.message; }
@@ -148,7 +150,7 @@ function startApp(cfg, opts) {
   const fileOf = (k) => { if (!figma.KEY.test(String(k)) || !(cfg.settings.files.some((f) => f.figmaKey === k) || cfg.record.keys().includes(k))) throw new Error('This file is not in DesignTrace any more.'); return k; };
   const setting = (change) => { const s = cfg.settings; change(s); cfg.saveSettings(s); };
 
-  function useFolder(dir) {
+  function useFolder(dir, copy) {
     dir = String(dir || '').trim().replace(/^"(.*)"$/, '$1');
     if (dir && !path.isAbsolute(dir)) throw new Error('Enter the whole path of the folder, for example ' + (process.platform === 'win32' ? 'C:\\Users\\you\\OneDrive\\DesignTrace' : '/Users/you/DesignTrace') + '.');
     const to = dir ? path.resolve(dir) : cfg.standardFolder;
@@ -157,10 +159,22 @@ function startApp(cfg, opts) {
       let is; try { is = fs.statSync(to); } catch (e) { throw new Error('This folder does not exist: ' + to); }
       if (!is.isDirectory()) throw new Error('This is a file, not a folder: ' + to);
     } else fs.mkdirSync(to, { recursive: true, mode: 0o700 });
+    const rec = cfg.record, active = new Map(cfg.settings.files.map((f) => [f.figmaKey, f.name]));
+    const keys = [...new Set([...active.keys(), ...rec.keys().filter((k) => ['figma', 'sorted'].some((kind) => fs.existsSync(rec.mine(k, kind))))])];
+    if (!Array.isArray(copy)) {
+      const empty = !fs.readdirSync(to, { withFileTypes: true }).some((d) => d.isDirectory() && figma.KEY.test(d.name) &&
+        fs.readdirSync(path.join(to, d.name)).some((n) => /^(figma|sorted)-.*\.json/.test(n)));
+      return { path: to, empty, files: keys.map((key) => ({ key, name: active.get(key) || rec.load(key).name || key, folder: rec.load(key).folder })) };
+    }
+    const selected = keys.filter((k) => copy.includes(k)), privateKeys = keys.filter((k) => !copy.includes(k));
     const probe = path.join(to, '.designtrace-' + crypto.randomBytes(4).toString('hex') + '.tmp');
     try { fs.writeFileSync(probe, ''); fs.rmSync(probe); } catch (e) { throw new Error('DesignTrace may not write in this folder: ' + to); }
-    cfg.record.copyTo(to);
-    setting((s) => { if (dir) s.record = to; else delete s.record; });
+    rec.copyTo(to, selected);
+    rec.copyTo(cfg.standardFolder, privateKeys);
+    setting((s) => {
+      if (to !== cfg.standardFolder) { s.record = to; s.privateKeys = privateKeys; }
+      else { delete s.record; delete s.privateKeys; }
+    });
   }
 
   /** The person's own vote, put into Figma as an emoji. One vote per person, so an earlier one is taken away. */
@@ -216,12 +230,13 @@ function startApp(cfg, opts) {
     '/api/add': async (b) => {
       const links = String(b.link || '').match(/https?:\/\/\S+?(?=https?:\/\/|[\s,;]|$)/gi) || [];
       if (links.length < 2) return addOne(String(b.link || ''));
-      const out = { key: '', added: 0, had: 0, failed: [] };
+      const out = { key: '', added: 0, had: 0, failed: [], skipped: Math.max(0, links.length - 100), retry: [] };
       for (const link of links.slice(0, 100)) {
         try { const x = await addOne(link, true); out.key = out.key || x.key; if (x.had) out.had++; else out.added++; }
-        catch (e) { out.failed.push(nameFromLink(link, 'link') + ': ' + e.message); }
+        catch (e) { out.retry.push(link); out.failed.push(nameFromLink(link, 'link') + ': ' + e.message); }
       }
-      if (!out.key) throw new Error(out.failed[0]);
+      out.retry.push(...links.slice(100));
+      if (!out.key) out.error = out.failed[0];
       return out;
     },
     /* only stops reading Figma. What was recorded stays in the folder */
@@ -230,14 +245,13 @@ function startApp(cfg, opts) {
       if (cfg.settings.paused) throw new Error('Recording is off. Turn it on first.');
       await syncNow(false, true);
     },
-    '/api/edit': async (b) => { const k = fileOf(b.file), was = cfg.record.stamp(k); cfg.record.sort(k, b.patch); return { was, rev: cfg.record.stamp(k) }; },
+    '/api/edit': async (b) => { const k = fileOf(b.file), was = cfg.record.stamp(k); const result = cfg.record.sort(k, b.patch, undefined, b.expected); return { ...result, was, rev: cfg.record.stamp(k) }; },
     '/api/vote': vote,
-    '/api/folder': async (b) => { if (running) await running; useFolder(b.path); },
+    '/api/folder': async (b) => { if (running) await running; return useFolder(b.path, b.copy); },
     '/api/pick-folder': async () => {
       if (!opts.pickFolder) throw new Error('Type the path of the folder instead.');
       const dir = await opts.pickFolder();
-      if (dir) { if (running) await running; useFolder(dir); }
-      return { chosen: !!dir };
+      if (dir) { if (running) await running; return useFolder(dir); }
     },
     '/api/settings': async (b) => {
       if (b.interval != null && !INTERVALS.includes(Number(b.interval))) throw new Error('Choose 5, 10, 15, 30 or 60 minutes.');
@@ -259,6 +273,8 @@ function startApp(cfg, opts) {
     '/api/quit': async () => { setTimeout(() => { finish(); if (opts.onQuit) opts.onQuit(); }, 150); }
   };
 
+  // Keep the prepared bytes for the browser that handles the native app's download.
+  const prepared = new Map();
   const HEADERS = { 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin' };
   const attach = (name) => ({ 'Content-Disposition': 'attachment; filename="DesignTrace' + path.extname(name) + '"; filename*=UTF-8\'\'' + encodeURIComponent(name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16)) });
   const safeName = (s) => s.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'DesignTrace';
@@ -287,12 +303,24 @@ function startApp(cfg, opts) {
         return send(200, state());
       }
       if (get && at === '/api/data') { const k = fileOf(q('file')), d = cfg.record.chat(k, cfg.settings.me || ''); return send(200, { ...d, rev: cfg.record.load(k).stamp }); }
+      if (get && at === '/download') {
+        const ready = prepared.get(q('id'));
+        if (!ready) return send(404, { error: 'Prepare the file again.' });
+        return send(200, ready.html, 'text/html; charset=utf-8', ready.headers);
+      }
       if (get && at === '/share') {
         const d = cfg.record.chat(fileOf(q('file')), cfg.settings.me || ''), what = q('thread') ? { thread: q('thread') } : url.searchParams.has('fn') ? { fn: q('fn') } : 'all';
         const list = C.pick(d, what), shown = q('names') === '0' ? C.hideNames({ ...d, threads: list }) : d;
-        if (!list.length) return send(404, 'There is nothing to share here any more.', 'text/plain; charset=utf-8');
+        if (!list.length) return send(404, { error: 'There is nothing to share here any more.' });
         const name = safeName(what === 'all' ? shown.file : C.path(shown, what.thread ? list[0].fn : what.fn)) + '.html';
-        return send(200, C.sharePage(shown, what, { ...page.share, now: C.local(Date.now()) }), 'text/html; charset=utf-8', q('look') ? {} : attach(name));   /* look: to see it first */
+        const html = C.sharePage(shown, what, { ...page.share, now: C.local(Date.now()) }), headers = q('look') ? {} : attach(name);
+        if (q('prepare')) {
+          const id = crypto.randomBytes(16).toString('hex');
+          prepared.set(id, { html, headers });
+          setTimeout(() => prepared.delete(id), 60000).unref();
+          return send(200, { download: '/download?id=' + id });
+        }
+        return send(200, html, 'text/html; charset=utf-8', headers);
       }
       if (get && at === '/export') {
         const d = cfg.record.chat(fileOf(q('file')), cfg.settings.me || '');

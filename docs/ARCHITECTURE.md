@@ -35,6 +35,9 @@ would otherwise make "conflicted copies". `<computer>` is a random number.
 Joining them:
 
 - Comments: the copy that changed last wins, and all earlier texts are kept.
+  A copy from a clock that is more than five minutes ahead is kept but never wins.
+- Everything read from these files is checked first (`validate` in `cli/record.js`). Entries
+  that do not fit are skipped and the screen names the file; links are built from ids.
 - Sorting: every single fact (the name of a function, the place of a thread) has
   a time, and the latest wins. Two people can sort at the same time.
 

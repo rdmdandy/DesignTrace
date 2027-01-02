@@ -5,7 +5,7 @@
  * top-level name starts with fh or FH.
  */
 
-var FH_VERSION = '0.5.0';
+var FH_VERSION = '0.5.1';
 var FH_MAX_TEXT = 40000;
 
 function fhStr(v) { return v == null ? '' : String(v); }

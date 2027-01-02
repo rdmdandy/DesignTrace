@@ -16,7 +16,8 @@ removes your emoji on a comment.
 ## Where it goes
 
 - The record is a folder on your computer (`.designtrace/record` in your home
-  folder), or a folder you choose. If you choose a synced or shared folder,
+  folder), or a folder you choose. Nothing is copied there before you ticked which
+  files. If you choose a synced or shared folder,
   everyone with access to it can read the comments, and the company that runs it
   stores them.
 - Your settings and your Figma token stay in `.designtrace` in your home folder,
@@ -30,7 +31,7 @@ It talks to `api.figma.com` and to nobody else.
 Only when you do it yourself:
 
 - **Share history** and **Export** save a file. Whoever gets it can read it. You
-  can hide the names of people and the links to Figma in a shared file. That
+  can hide names and Figma links in a shared file, also links inside comments. That
   covers everyone who commented or voted. Other names inside a comment stay, so
   look at it first.
 - **Sort with your own AI** gives you a text to copy. It holds comments, without

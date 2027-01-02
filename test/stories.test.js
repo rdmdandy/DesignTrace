@@ -93,7 +93,7 @@ test('the whole story: onboarding, the meeting, answers, changes, and coming bac
   assert.ok(html.includes('two of three missed it') && html.includes('<b>v1</b> First design') && html.includes('<b>v2</b> Stacked on mobile') && html.includes('Shared by Dee'));
   assert.ok(!html.includes('Promo codes'), 'and only the part she chose');
   const csv = await (await dee.b.get('/export?file=' + KEY)).text();
-  assert.equal(csv.trim().split('\r\n').length, 1 + 8 + 2);
+  assert.equal(csv.trim().split('\r\n').length, 1 + 8 + 2 + 2); // two edits
   assert.ok(csv.includes('Checkout / Card payment,v1 First design,04/03/2026') || csv.includes('Checkout / Card payment,v1 First design,05/03/2026'));
 });
 
@@ -119,7 +119,7 @@ test('undo takes back my last step, not what came from Figma in between', async 
 test('a team in one synced folder: both sort at the same time, and nobody loses anything', async (t) => {
   const w = fakeFigma(), team = tempFolder('team'), a = w.comment('Amy', 'One'), b = w.comment('Ben', 'Two');
   const dee = await person(t, w, 'Dee'), eli = await person(t, w, 'Eli');
-  for (const p of [dee, eli]) assert.deepEqual(await p.b.post('/api/folder', { path: team }), {});
+  for (const p of [dee, eli]) assert.deepEqual(await p.b.post('/api/folder', { path: team, copy: [KEY] }), {});
   await dee.sort((d) => { d.functions.push({ id: 'f1', name: 'Checkout', parent: '' }); by(d, a).fn = 'f1'; });
   await eli.sort((d) => { assert.equal(by(d, a).fn, 'f1', 'Eli sees it'); by(d, b).fn = 'f1'; });
   /* the same function: one renames it, the other moves it, without seeing each other's step */

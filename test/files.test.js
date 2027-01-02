@@ -60,8 +60,8 @@ test('a folder that could not be read this time is kept', async (t) => {
 test('a colleague who only opens the shared record sees the folder too', async (t) => {
   const w = fakeFigma(); w.comment('Amy', 'Hi'); w.files[KEY].folder = 'Shop';
   const team = tempFolder('team'), one = await open(t, w);
-  await one.b.post('/api/folder', { path: team }); await one.b.post('/api/add', { link: LINK });
-  const two = await open(t, w); await two.b.post('/api/folder', { path: team });
+  await one.b.post('/api/folder', { path: team, copy: [] }); await one.b.post('/api/add', { link: LINK });
+  const two = await open(t, w); await two.b.post('/api/folder', { path: team, copy: [] });
   assert.equal((await two.b.data()).folder, 'Shop');
 });
 

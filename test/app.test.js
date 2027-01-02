@@ -161,7 +161,7 @@ test('folder: moves along, and a folder that is not there is never made up', asy
   assert.match((await b.post('/api/folder', { path: path.join(tempFolder(), 'nope') })).error, /does not exist/);
   assert.match((await b.post('/api/folder', { path: __filename })).error, /not a folder/);
   const team = tempFolder('team');
-  assert.deepEqual(await b.post('/api/folder', { path: '"' + team + '"' }), {}, 'a path copied with quotes is fine');
+  assert.deepEqual(await b.post('/api/folder', { path: '"' + team + '"', copy: [KEY] }), {}, 'a path copied with quotes is fine');
   assert.equal(cfg.settings.record, team);
   assert.equal((await b.data()).threads[0].fn, 'a1');
   assert.deepEqual(fs.readdirSync(team), [KEY], 'no test file is left behind');
@@ -177,7 +177,7 @@ test('folder: moves along, and a folder that is not there is never made up', asy
   fs.renameSync(team + '-away', team);
   await app.syncNow();
   assert.equal((await b.data()).threads[0].fn, 'a1');
-  assert.deepEqual(await b.post('/api/folder', { path: '' }), {}, 'and back to the private one');
+  assert.deepEqual(await b.post('/api/folder', { path: '', copy: [KEY] }), {}, 'and back to the private one');
   assert.equal(cfg.settings.record, undefined);
   assert.equal((await b.data()).threads[0].fn, 'a1');
 });
@@ -187,12 +187,12 @@ test('stop recording keeps the record; a colleague\'s file in the folder can be 
   w.comment('Amy', 'One');
   const one = await open(t, w);
   await connect(one.b);
-  await one.b.post('/api/folder', { path: team });
+  await one.b.post('/api/folder', { path: team, copy: [KEY] });
   await one.b.post('/api/remove', { key: KEY });
   const f = (await one.b.state()).files[0];
   assert.deepEqual([f.recording, f.threads, f.name], [false, 1, 'Checkout redesign']);
   const manager = await open(t, w);
-  await manager.b.post('/api/folder', { path: team });
+  await manager.b.post('/api/folder', { path: team, copy: [] });
   const s = await manager.b.state();
   assert.deepEqual([s.figma, s.files[0].name, s.files[0].recording], [false, 'Checkout redesign', false]);
   assert.equal((await manager.b.data()).threads.length, 1);

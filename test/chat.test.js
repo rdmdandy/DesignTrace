@@ -65,10 +65,11 @@ test('every thread links to its place in Figma, and to nowhere else', () => {
 test('date and version share one line, and a date is not repeated across threads', () => {
   const v = (name, at) => ({ kind: 'version', name, at: '2026-03-' + at }), marks = (h) => (h.match(/class="mark"/g) || []).length;
   assert.equal(marks(drawn([{ id: 'a', items: [v('v1', '04 09:00'), say('Amy', '04 10:00', 'x')] }, { id: 'b', items: [say('Ben', '04 11:00', 'y')] }])), 1);
-  // a version at the end of one thread joins the next day's line
+  // a version stays with its own thread
   const two = drawn([{ id: 'a', items: [say('Amy', '04 10:00', 'x'), v('v2', '04 12:00')] }, { id: 'b', items: [say('Ben', '05 11:00', 'y')] }]);
-  assert.equal(marks(two), 2);
-  assert.match(two, /<span class="ver"[^>]*><b>v2<\/b> <small>04\/03\/2026<\/small><\/span><span class="date">05\/03\/2026/);
+  assert.equal(marks(two), 3);
+  assert.ok(two.indexOf('v2') < two.indexOf('Still open'));
+  assert.match(two, /05\/03\/2026/);
 });
 
 test('edited: the first text is its own bubble, higher up, and the new one links to it', () => {

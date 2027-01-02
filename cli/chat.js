@@ -95,7 +95,7 @@
   /* words of a question that say nothing by themselves */
   const FILLER = new Set('a an and are at be by can did do does for from had has have how i in is it its of on or our should that the then there this to us was we were what when where which who why will with you'.split(' '));
   /** The words to look for. "Why did we change the CVV position?" looks for change, CVV and position. */
-  const words = (q) => { const all = String(q).toLowerCase().split(/[\s?!,;:"“”]+/).filter(Boolean), good = all.filter((w) => !FILLER.has(w)).map((w) => w.replace(/^(\d{1,2})[/.](\d{1,2})(?=$|[/.])/, (x, a, b) => a.padStart(2, '0') + '/' + b.padStart(2, '0')).replace(/^(\d\d\/\d\d)\./, '$1/').replace(/^(\d{1,2})(st|nd|rd|th)$/, '$1')); return good.length ? good : all; };
+  const words = (q) => { const all = String(q).toLowerCase().split(/[\s?!,;:"“”]+/).filter(Boolean), good = all.filter((w) => !FILLER.has(w)).map((w) => w.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, '$3/$2/$1').replace(/^(\d{1,2})[/.](\d{1,2})(?=$|[/.])/, (x, a, b) => a.padStart(2, '0') + '/' + b.padStart(2, '0')).replace(/^(\d\d\/\d\d)\./, '$1/').replace(/^(\d{1,2})(st|nd|rd|th)$/, '$1')); return good.length ? good : all; };
   /** "stacked" also finds "stack" and "stacking". */
   const stem = (w) => (/^[a-z]{5,}$/.test(w) ? w.replace(/(?:ing|ed|es|s)$/, '') : w);
   /** A day in every way people type it: 04/03/2026, 4 march 2026. */
@@ -108,27 +108,30 @@
   /**
    * Finds comments and versions, by anything one could remember: words, the first text of an edited comment, who said it or
    * voted, a version, a date, "resolved", the artboard, the function. First those that hold every word themselves, then those where the words are spread over the thread. If nothing fits, one typo per word is forgiven.
+   * If still nothing does, the threads that hold most of the words: nobody remembers the exact ones months later. Those have loose: how many words they hold.
    */
   function search(d, q) {
     const look = words(q).map(stem);
     if (!look.length) return [];
-    const go = (has) => { const full = [], part = [];
+    const go = (has, few) => { const full = [], part = [], some2 = [];
       d.threads.forEach((t) => {
         const place = (t.frame + ' ' + trail(d, t.fn).map((f) => f.name).join(' ') + (t.resolved ? ' resolved' : ' open')).toLowerCase(), rows = [];
         t.items.forEach((m) => { if (m.kind === 'version') rows.push({ m, text: m.name, at: m.at, old: false, all: ('version ' + m.name + ' ' + dated(m.at)).toLowerCase() + ' ' + place });
           else [[m.text, m.edited || m.at, false]].concat(m.was ? [[m.was, m.at, true]] : []).forEach(([text, at, old]) => rows.push({ m, text, at, old, all: (m.who + ' ' + text + ' ' + (old ? '' : (m.reactions || []).map((r) => r.who).join(' ')) + ' ' + dated(at)).toLowerCase() + ' ' + place })); });
         const whole = rows.map((r) => r.all).join(' ');
+        if (few) { const n = look.filter((w) => w.length > 2 && has(whole, w)).length, top = n ? Math.max(...rows.map((r) => look.filter((w) => w.length > 2 && has(r.all, w)).length)) : 0; rows.filter((r) => top && look.filter((w) => w.length > 2 && has(r.all, w)).length === top).slice(0, 2).forEach((r) => some2.push({ t, m: r.m, text: r.text, at: r.at, old: r.old, ref: ref(t, r.m), loose: n })); return; }
         if (!look.every((w) => has(whole, w))) return;
         const hits = rows.filter((r) => look.every((w) => has(r.all, w)));
         const some = hits.length ? hits : rows.filter((r) => look.some((w) => has((r.text + ' ' + (r.m.who || '') + ' ' + dated(r.at)).toLowerCase(), w)));
         some.forEach((r) => (hits.length ? full : part).push({ t, m: r.m, text: r.text, at: r.at, old: r.old, ref: ref(t, r.m) }));
       });
       const late = (a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
+      const most = Math.max(0, ...some2.map((x) => x.loose)); if (few) return some2.filter((x) => x.loose === most).sort(late);
       return full.sort(late).concat(part.sort(late)); };
-    const found = go(holds);
-    return found.length ? found : go((s, w) => holds(s, w) || (w.length > 3 && !/\d/.test(w) && s.split(/[^\p{L}\p{N}]+/u).some((x) => near(x, w))));
+    const typo = (s, w) => holds(s, w) || (w.length > 3 && !/\d/.test(w) && s.split(/[^\p{L}\p{N}]+/u).some((x) => near(x, w))), found = go(holds), almost = found.length ? found : go(typo);
+    return almost.length || look.length < 2 ? almost : go(holds, true);
   }
-  const decided = (t) => says(t).some((m) => DECISION.test(m.text) && !m.gone);
+  const decision = (t) => says(t).filter((m) => DECISION.test(m.text) && !m.gone).pop(), decided = (t) => !!decision(t);
   /** The same threads without anyone's name, for people outside the team. Names inside the text go too. */
   function hideNames(d) {
     const who = [...new Set(d.threads.flatMap((t) => says(t).flatMap((m) => [m.who].concat((m.reactions || []).map((r) => r.who)))).concat(d.me || []))], as = new Map(who.map((n, i) => [n, 'Person ' + (i + 1)]));
@@ -223,6 +226,6 @@
 `;
   }
 
-  const api = { title, newest, since, arrivals, words, decided, hideNames, autoId, SEND, ref, local, clock, sortOf, arrange, changes, esc, flow, jumps, VOTES, votes, cast, state, says, kids, within, path, trail, leaf, pick, search, start, sharePage, initials, people, tone, day };
+  const api = { title, newest, since, arrivals, words, decision, decided, hideNames, autoId, SEND, ref, local, clock, sortOf, arrange, changes, esc, flow, jumps, VOTES, votes, cast, state, says, kids, within, path, trail, leaf, pick, search, start, sharePage, initials, people, tone, day };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DTChat = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

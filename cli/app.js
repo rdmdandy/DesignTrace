@@ -73,9 +73,9 @@ function startApp(cfg, opts) {
   const done = new Promise((resolve) => { finish = resolve; });
   if (autostart) autostart.refresh();
 
-  const note = (k, news, problem) => {
+  const note = (k, news, problem, token = false) => {
     const at = new Date().toISOString();
-    status[k] = { at, okAt: problem ? (status[k] || {}).okAt : at, summary: news ? summary(news) : '', problem: problem || '' };
+    status[k] = { at, token, okAt: problem ? (status[k] || {}).okAt : at, summary: news ? summary(news) : '', problem: problem || '' };
   };
   async function check(file, asked) {
     if (Date.now() < waitUntil) return note(file.figmaKey, null, 'Figma asked us to slow down. The next try is at ' + C.clock(C.local(waitUntil)) + '.');
@@ -86,7 +86,7 @@ function startApp(cfg, opts) {
     }
     catch (e) {
       if (e.status === 429) waitUntil = Date.now() + Math.min(Math.max(e.retryAfter, 30), 86400) * 1000;
-      note(file.figmaKey, null, e.message);
+      note(file.figmaKey, null, e.message, e.status === 401 || e.status === 403);
     }
     const s = status[file.figmaKey];
     log(s.problem ? 'PROBLEM: ' + s.problem : count(1, 'file') + ' checked: ' + s.summary);     /* no names and no comments in the log */
@@ -139,7 +139,7 @@ function startApp(cfg, opts) {
       return out;
     }).filter(Boolean);
     return {
-      version: core.FH_VERSION, figma: !!cfg.figmaToken, files, syncing: !!running, paused: !!s.paused, interval: s.interval,
+      version: core.FH_VERSION, figma: !!cfg.figmaToken, files, refused: s.files.length > 0 && s.files.every((f) => (status[f.figmaKey] || {}).token), syncing: !!running, paused: !!s.paused, interval: s.interval,
       nextAt: cfg.figmaToken && !s.paused && nextAt ? new Date(nextAt).toISOString() : null,
       me: s.me || '', voting: !!s.voting, record: rec.root, ownFolder: !!s.record, trouble, native, canPick: !!opts.pickFolder, noFolders: !!cfg.figmaToken && !!memory[''] && memory[''].refused > Date.now(), startAtLogin: autostart ? autostart.enabled() : null
     };

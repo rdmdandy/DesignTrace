@@ -141,7 +141,7 @@ test('trouble along the way: offline, an expired token, a cut-off answer. Nothin
   w.comment('Amy', 'One'); w.comment('Ben', 'Two');
   const dee = await person(t, w, 'Dee'), before = JSON.stringify((await dee.look()).threads), problem = async () => { await dee.app.syncNow(); assert.equal(JSON.stringify((await dee.look()).threads), before); return (await dee.b.state()).files[0].problem; };
   w.offline = true; assert.match(await problem(), /offline/); w.offline = false;
-  for (const [status, words] of [[401, /expired/], [403, /refused/], [404, /cannot find/], [500, /error 500/]]) { w.fail = status; assert.match(await problem(), words); }
+  for (const [status, words] of [[401, /expired/], [403, /refused/], [404, /cannot find/], [500, /error 500/]]) { w.fail = status; assert.match(await problem(), words); assert.equal((await dee.b.state()).refused, status < 404, 'the icon asks for a new token only when Figma refused it'); }
   w.fail = 0;
   for (const body of [undefined, null, {}, { comments: null }, { status: 403, err: 'x' }]) { w.broken = { body }; assert.match(await problem(), /Nothing was changed/); }
   w.broken = null;

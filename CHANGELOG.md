@@ -17,6 +17,12 @@ DesignTrace is a different app now. **Remember why you designed it that way.**
   folders the token needs `file_metadata:read`; without it everything else works.
 - **Search design history:** words, people, versions, dates, functions and earlier
   texts, in one thread, one file or all files.
+- **A function is never a dead end.** An empty one shows what to do, and the pen opens a
+  sheet where you tick which threads belong in it, Ungrouped first.
+- **Nobody remembers the exact words.** If no comment has all of them, search shows the
+  closest and says so. Every result has its date.
+- **When the Figma token expires,** the screen offers to fix it and the Windows icon says
+  so once. Comments made in the meantime are read after that.
 - **Share history** as one HTML file without scripts. Look at it first, and hide
   names if you want.
 - **Set-up in two steps** instead of four: a Figma token and a link.

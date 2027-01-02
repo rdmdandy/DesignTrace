@@ -35,6 +35,7 @@ ${row('Switch', 'Pink is on. The label says on or off too.', '<label class="swit
 ${row('Field', 'Always with a label', '<input class="field" aria-label="Example field" placeholder="Paste a Figma file link">')}
 ${row('Status', '<code>.pill</code>, <code>.pill.ok</code>, <code>.pill.bad</code>', '<span class="pill ok">Recording</span><span class="pill">Off</span><span class="pill bad">Needs attention</span>')}
 ${row('Step numbers', '<code>.n.pop1</code> to <code>.n.pop4</code>, only for real steps', '<span class="n pop1">1</span><span class="n pop2">2</span><span class="n pop3">3</span><span class="n pop4">4</span>')}
+${row('Nothing here yet', 'A drawing, one short line, and the button that solves it. Never only a sentence', `<div style="text-align:center">${t.nothing()}<p><b>No threads yet</b></p><button class="main">Add threads</button></div>`)}
 ${row('Active mark', 'Beside the current menu item', t.squiggle + '<b>Settings</b>')}
 ${row('List', '<code>.card.list</code> with <code>.row</code>', '<div class="card list"><div class="row"><div class="grow"><span class="name">Checkout redesign</span><small>4 threads, 1 open</small></div><span class="pill ok">Recording</span><button class="main">Open</button></div><div class="row"><div class="grow"><span class="name">Onboarding</span><small>12 threads, 0 open</small></div><span class="pill ok">Recording</span><button class="main">Open sheet</button></div></div>')}
 

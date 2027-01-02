@@ -30,7 +30,7 @@ comments and without a Figma account, open `design/chat-prototype.html`.
 | `cli/designtrace.js` | The command that starts it all. |
 | `cli/theme.js`, `design/` | The design system in one file, shown on `design/system.html`. |
 | `packaging/` | The Mac and Windows programs around the engine, built and started by GitHub Actions. |
-| `scripts/` | `build.js` writes the guide and the design pages. `icons.js` draws the icons (needs Chrome). |
+| `scripts/` | `build.js` writes the guide and the design pages. `icons.js` draws the icons and `dead-ends.js` looks for pages without a next step (both need Chrome). |
 | `sample/fake-figma.js` | A pretend Figma for the tests. |
 | `test/` | `stories` (what a designer does over months), `stress`, `leak` (privacy and security), and one file per part. |
 

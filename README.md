@@ -74,6 +74,9 @@ its top. What you sorted by hand stays that way.
 **Two ways to look.** **Status** lists all comments, and those that are open, hold a
 decision or are resolved. **Functions** lists the same comments by what they are about.
 
+**Correct the sorting, if you want.** In a function, the pen opens a sheet from the right:
+tick the threads that belong in it, untick those that do not. Ungrouped is listed first.
+
 **Many files.** Press the name of the file at the top: your files are there in their
 Figma folders, the latest on top, with a search above them. A pink dot says that
 another file has new comments. Under **Add a Figma file** you can paste many links at once.
@@ -86,7 +89,8 @@ comment, the earlier text is kept.
 
 **Search design history.** In one thread, one file or all files: `cvv mobile`,
 `amy`, `v2`, `04/03/2026`, `4 March`, `resolved`. The words may be in different
-messages of the thread, and one typo is forgiven.
+messages of the thread, and one typo is forgiven. If no comment has all the words,
+the closest are shown, so a whole question such as `why did we move the cvv` works too.
 
 **Decisions.** A reply in Figma that starts with `Decision:` is shown under
 Decisions. A reply that starts with `AI update:` is marked as written by an AI.

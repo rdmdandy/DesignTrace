@@ -8,7 +8,7 @@ const KEY = /^[A-Za-z0-9]{10,80}$/;
 
 const WHY = {
   401: 'Figma does not accept the token. It may have expired. Make a new one in Settings.',
-  403: 'Figma refused. The token may have expired, may lack a permission, or your account cannot open this file.',
+  403: 'Figma refused. The token may have expired, or your account cannot open this file.',
   404: 'Figma cannot find this file. It may have been moved or deleted, or your account cannot open it.',
   429: 'Figma asked us to slow down. DesignTrace waits and tries again.'
 };

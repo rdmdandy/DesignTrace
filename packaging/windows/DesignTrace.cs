@@ -67,7 +67,7 @@ sealed class TrayApp : IDisposable
     SynchronizationContext main;
     Process engine;
     Dictionary<string, object> state = new Dictionary<string, object>();
-    bool asking, stopping;
+    bool asking, stopping, told;
 
     public TrayApp(string reportFile) { report = reportFile; }
 
@@ -247,7 +247,13 @@ sealed class TrayApp : IDisposable
     void ShowState()
     {
         tray.Icon = Is("paused") ? iconOff : iconOn;
-        tray.Text = Is("paused") ? "DesignTrace is off" : "DesignTrace is on";
+        tray.Text = Is("paused") ? "DesignTrace is off" : Is("refused") ? "DesignTrace needs a new Figma token" : "DesignTrace is on";
+        if (!Is("refused")) told = false;
+        else if (!told && !Is("paused"))
+        {
+            told = true;                                                          // once: nobody opens the window for months, so the icon has to say it
+            tray.ShowBalloonTip(10000, "DesignTrace cannot read Figma", "The Figma token may have expired. Click here to paste a new one. Comments made in the meantime are read then.", ToolTipIcon.Warning);
+        }
     }
 
     void Add(string text, Action action, bool ticked)

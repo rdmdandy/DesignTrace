@@ -85,6 +85,18 @@ function party() {
     `<path d="M296 118l26 40h-48z" fill="${BRAND.cyan}" stroke="${BRAND.ink}" stroke-width="5" stroke-linejoin="round"/></svg>`;
 }
 
+/** Nothing in here yet: two comments on their way into a folder. */
+function nothing() {
+  const line = `stroke="${BRAND.ink}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"`, bubble = 'M-34 -28H34Q42 -28 42 -20V16Q42 24 34 24H-10L-24 38V24H-34Q-42 24 -42 16V-20Q-42 -28 -34 -28Z';
+  const says = (at, fill, a, b) => `<g transform="${at}"><path d="${bubble}" fill="${fill}" ${line}/><path d="M-24 -10H${a}M-24 6H${b}" fill="none" ${line}/></g>`;
+  const front = 'M28 96H192Q200 96 199 104L192 158Q191 166 183 166H37Q29 166 28 158L21 104Q20 96 28 96Z';
+  return `<svg class="nothing" width="220" height="176" viewBox="0 0 220 176" aria-hidden="true"><clipPath id="dt-n"><path d="${front}"/></clipPath>` +
+    `<path d="M36 70Q36 62 44 62H84L98 76H176Q184 76 184 84V130H36Z" fill="#4a2fd0" ${line}/>` +
+    `<g class="drop1">${says('translate(80 58) rotate(-9)', BRAND.pink, 22, 8)}</g><g class="drop2">${says('translate(144 50) rotate(8) scale(.86)', BRAND.cyan, 14, 24)}</g>` +
+    `<path d="${front}" fill="${BRAND.violet}" ${line}/><g clip-path="url(#dt-n)">${halftone(26, 118, 200, 172, 9, 3.6, '#9d86ff')}</g><path d="${front}" fill="none" ${line}/>` +
+    `<circle cx="186" cy="146" r="23" fill="${BRAND.yellow}" ${line}/><path d="M186 135v22M175 146h22" fill="none" ${line}/></svg>`;
+}
+
 /* ---------- styles ---------- */
 
 const arrow = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 5l4.5 4.500L11.5 5" fill="none" stroke="#f2f2f2" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg>').replace(/'/g, '%27')}")`;
@@ -182,4 +194,4 @@ const shareCss = `${chatCss}
   @media print { .shared nav { display: none; } .cols { display: block; } .say, .note, .mark, .receipt { break-inside: avoid; } .shared, .shared main { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 `;
 
-module.exports = { chatCss, shareCss, BRAND, TOKENS, FONT, DISPLAY, css, icon, iconMac, iconMenuBar, squiggle, chevron, party };
+module.exports = { chatCss, shareCss, BRAND, TOKENS, FONT, DISPLAY, css, icon, iconMac, iconMenuBar, squiggle, chevron, party, nothing };

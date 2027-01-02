@@ -92,7 +92,9 @@ test('search: also versions, dates, people who voted, functions, and words sprea
   assert.deepEqual(refs('stacked'), ['a:2']);
   assert.deepEqual(refs('v3'), ['a:2']);
   assert.deepEqual(refs('CVV mobile').sort(), ['a:0', 'a:1', 'a:2'], 'one word here, the other there');
-  assert.deepEqual(refs('Why did we change the CVV?'), [], 'every word that says something counts');
+  assert.deepEqual(refs('Why did we change the CVV?'), ['a:0'], 'nobody wrote "change": the closest is shown');
+  assert.ok(C.search(d, 'Why did we change the CVV?').every((h) => h.loose) && !C.search(d, 'CVV mobile').some((h) => h.loose), 'and it says that it is only the closest');
+  assert.deepEqual([refs('2026-03-04'), refs('zebra giraffe')], [['a:0'], []]);
   assert.deepEqual(refs('Why is the CVV stacked?').sort(), ['a:0', 'a:2']);
   assert.deepEqual([refs('04/03'), refs('4/3/2026'), refs('4 March'), refs('4th march')], [['a:0'], ['a:0'], ['a:0'], ['a:0']]);
   assert.deepEqual(refs('march').length, 4);
